@@ -1,0 +1,19 @@
+{
+  "source": {
+    "filename": "2025 Super 10 League.xlsm",
+    "sha256": "d70ab6c0821bd1e542795b068f33208aae61f2978b418eb2dc9258171e2c35f3"
+  },
+  "imported_games": 62,
+  "expected_games": 62,
+  "squad_rows": 5704,
+  "scoring_rows": 2231,
+  "exceptions": [],
+  "notes": [
+    {
+      "match": "round-13-match-2",
+      "team": "Pogers Bombers",
+      "scoring_players": 17,
+      "note": "Original workbook lineup retained; team score reconciles exactly."
+    }
+  ]
+}

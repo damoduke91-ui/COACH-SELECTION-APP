@@ -13,6 +13,8 @@ import {
 import { buildLadderStandings } from "../../lib/ladder";
 import { buildSeasonYearOptions, type SeasonStatus } from "../../lib/season";
 import { APP_ENV, supabase } from "../../lib/supabase";
+import { hasHistoricalPlayerStats, hasHistoricalFinalStats } from "../../lib/historicalMatch";
+import HistoricalMatchDetails from "./HistoricalMatchDetails";
 
 type CompetitionSeason = {
   season_year: number;
@@ -232,12 +234,17 @@ export default function SeasonHistoryPage() {
               <h2 className="text-2xl font-bold text-yellow-200">Finals Series</h2>
               <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {bracket.matches.map((match) => (
-                  <article key={match.code} className="overflow-hidden rounded-xl border border-yellow-300/30 bg-yellow-100 text-neutral-950">
+                  <article key={`${selectedSeasonYear}-${match.code}`} className={`min-w-0 overflow-hidden rounded-xl border border-yellow-300/30 bg-yellow-100 text-neutral-950 ${hasHistoricalFinalStats(selectedSeasonYear, match.code) ? "md:col-span-2 xl:col-span-3" : ""}`}>
                     <h3 className="bg-yellow-300 px-3 py-2 text-center font-black italic">{match.label}</h3>
                     <div className="divide-y divide-neutral-900/15">
                       <div className="flex justify-between gap-3 px-3 py-2"><span>{displayFinalsTeam(match.home, "To be decided")}</span><strong>{score(match.homeScore)}</strong></div>
                       <div className="flex justify-between gap-3 px-3 py-2"><span>{displayFinalsTeam(match.away, "To be decided")}</span><strong>{score(match.awayScore)}</strong></div>
                     </div>
+                    {hasHistoricalFinalStats(selectedSeasonYear, match.code) && (
+                      <div className="bg-neutral-950 p-3 text-sm text-white">
+                        <HistoricalMatchDetails season={selectedSeasonYear!} round={14 + match.week} matchup={null} finalCode={match.code} />
+                      </div>
+                    )}
                   </article>
                 ))}
               </div>
@@ -247,9 +254,13 @@ export default function SeasonHistoryPage() {
               <h2 className="text-2xl font-bold">Regular Season Results</h2>
               <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {rounds.map(([round, matches]) => (
-                  <article key={round} className="rounded-xl border border-white/10 bg-black/20 p-4">
+                  <article key={round} className={`min-w-0 rounded-xl border border-white/10 bg-black/20 p-4 ${matches.some(match => hasHistoricalPlayerStats(selectedSeasonYear, round, match.matchup_index)) ? "md:col-span-2 xl:col-span-3" : ""}`}>
                     <h3 className="font-bold text-violet-200">Super 8 Round {round}</h3>
-                    <div className="mt-3 space-y-3">{matches.map((match, index) => <div key={`${round}-${match.matchup_index ?? index}`} className="rounded-lg border border-white/10 p-3 text-sm"><div className="flex justify-between gap-2"><span>{match.coach_1_name ?? "Unknown"}</span><strong>{score(match.coach_1_score)}</strong></div><div className="mt-1 flex justify-between gap-2"><span>{match.coach_2_name ?? "Unknown"}</span><strong>{score(match.coach_2_score)}</strong></div></div>)}</div>
+                    <div className="mt-3 space-y-3">{matches.map((match, index) => <div key={`${selectedSeasonYear}-${round}-${match.matchup_index ?? index}`} className="rounded-lg border border-white/10 p-3 text-sm"><div className="flex justify-between gap-2"><span>{match.coach_1_name ?? "Unknown"}</span><strong>{score(match.coach_1_score)}</strong></div><div className="mt-1 flex justify-between gap-2"><span>{match.coach_2_name ?? "Unknown"}</span><strong>{score(match.coach_2_score)}</strong></div>
+                      {hasHistoricalPlayerStats(selectedSeasonYear, round, match.matchup_index) && (
+                        <HistoricalMatchDetails season={selectedSeasonYear!} round={round} matchup={match.matchup_index!} />
+                      )}
+                    </div>)}</div>
                   </article>
                 ))}
               </div>
