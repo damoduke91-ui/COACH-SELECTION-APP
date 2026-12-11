@@ -1,0 +1,646 @@
+{
+  "season_year": 2025,
+  "premier_name": "Damos Magpies",
+  "source": {
+    "filename": "2025 Super 10 League.xlsm",
+    "sha256": "d70ab6c0821bd1e542795b068f33208aae61f2978b418eb2dc9258171e2c35f3",
+    "sheets": [
+      "Fixture & Results",
+      "Ladder",
+      "Finals"
+    ],
+    "note": "Saved Excel values; main competition only. Unused reserves template excluded."
+  },
+  "regular_results": [
+    {
+      "round_number": 1,
+      "afl_round": 1,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1568,
+      "coach_2_name": "Damos Magpies",
+      "coach_2_score": 1896
+    },
+    {
+      "round_number": 1,
+      "afl_round": 1,
+      "matchup_index": 2,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1848,
+      "coach_2_name": "Spread Eagle",
+      "coach_2_score": 1692
+    },
+    {
+      "round_number": 1,
+      "afl_round": 1,
+      "matchup_index": 3,
+      "coach_1_name": "Western Warriors",
+      "coach_1_score": 1789,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 2002
+    },
+    {
+      "round_number": 1,
+      "afl_round": 1,
+      "matchup_index": 4,
+      "coach_1_name": "The Cattery",
+      "coach_1_score": 1838,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1553
+    },
+    {
+      "round_number": 2,
+      "afl_round": 5,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1908,
+      "coach_2_name": "Pogers Bombers",
+      "coach_2_score": 1588
+    },
+    {
+      "round_number": 2,
+      "afl_round": 5,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1835,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1951
+    },
+    {
+      "round_number": 2,
+      "afl_round": 5,
+      "matchup_index": 3,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1715,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 1536
+    },
+    {
+      "round_number": 2,
+      "afl_round": 5,
+      "matchup_index": 4,
+      "coach_1_name": "Snow Coast",
+      "coach_1_score": 1796,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1856
+    },
+    {
+      "round_number": 3,
+      "afl_round": 5,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1908,
+      "coach_2_name": "Spread Eagle",
+      "coach_2_score": 1715
+    },
+    {
+      "round_number": 3,
+      "afl_round": 5,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1835,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1796
+    },
+    {
+      "round_number": 3,
+      "afl_round": 5,
+      "matchup_index": 3,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1588,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1951
+    },
+    {
+      "round_number": 3,
+      "afl_round": 5,
+      "matchup_index": 4,
+      "coach_1_name": "Western Warriors",
+      "coach_1_score": 1536,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1856
+    },
+    {
+      "round_number": 4,
+      "afl_round": 6,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1706,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 1665
+    },
+    {
+      "round_number": 4,
+      "afl_round": 6,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1725,
+      "coach_2_name": "Pogers Bombers",
+      "coach_2_score": 1356
+    },
+    {
+      "round_number": 4,
+      "afl_round": 6,
+      "matchup_index": 3,
+      "coach_1_name": "Snow Coast",
+      "coach_1_score": 1816,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1734
+    },
+    {
+      "round_number": 4,
+      "afl_round": 6,
+      "matchup_index": 4,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1558,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1656
+    },
+    {
+      "round_number": 5,
+      "afl_round": 7,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1692,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1864
+    },
+    {
+      "round_number": 5,
+      "afl_round": 7,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1921,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 1711
+    },
+    {
+      "round_number": 5,
+      "afl_round": 7,
+      "matchup_index": 3,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1632,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1654
+    },
+    {
+      "round_number": 5,
+      "afl_round": 7,
+      "matchup_index": 4,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1724,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1857
+    },
+    {
+      "round_number": 6,
+      "afl_round": 8,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1859,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1619
+    },
+    {
+      "round_number": 6,
+      "afl_round": 8,
+      "matchup_index": 2,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1563,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 1717
+    },
+    {
+      "round_number": 6,
+      "afl_round": 8,
+      "matchup_index": 3,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1610,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1602
+    },
+    {
+      "round_number": 6,
+      "afl_round": 8,
+      "matchup_index": 4,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1759,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1857
+    },
+    {
+      "round_number": 7,
+      "afl_round": 9,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1833,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1844
+    },
+    {
+      "round_number": 7,
+      "afl_round": 9,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1735,
+      "coach_2_name": "Spread Eagle",
+      "coach_2_score": 1785
+    },
+    {
+      "round_number": 7,
+      "afl_round": 9,
+      "matchup_index": 3,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1777,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1649
+    },
+    {
+      "round_number": 7,
+      "afl_round": 9,
+      "matchup_index": 4,
+      "coach_1_name": "Western Warriors",
+      "coach_1_score": 1864,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1808
+    },
+    {
+      "round_number": 8,
+      "afl_round": 10,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1909,
+      "coach_2_name": "Damos Magpies",
+      "coach_2_score": 1831
+    },
+    {
+      "round_number": 8,
+      "afl_round": 10,
+      "matchup_index": 2,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1754,
+      "coach_2_name": "Spread Eagle",
+      "coach_2_score": 1780
+    },
+    {
+      "round_number": 8,
+      "afl_round": 10,
+      "matchup_index": 3,
+      "coach_1_name": "Western Warriors",
+      "coach_1_score": 1617,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1905
+    },
+    {
+      "round_number": 8,
+      "afl_round": 10,
+      "matchup_index": 4,
+      "coach_1_name": "The Cattery",
+      "coach_1_score": 1621,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1722
+    },
+    {
+      "round_number": 9,
+      "afl_round": 11,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1886,
+      "coach_2_name": "Pogers Bombers",
+      "coach_2_score": 1719
+    },
+    {
+      "round_number": 9,
+      "afl_round": 11,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1984,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1686
+    },
+    {
+      "round_number": 9,
+      "afl_round": 11,
+      "matchup_index": 3,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1621,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 1690
+    },
+    {
+      "round_number": 9,
+      "afl_round": 11,
+      "matchup_index": 4,
+      "coach_1_name": "Snow Coast",
+      "coach_1_score": 2085,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1913
+    },
+    {
+      "round_number": 10,
+      "afl_round": 17,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1719,
+      "coach_2_name": "Spread Eagle",
+      "coach_2_score": 1809
+    },
+    {
+      "round_number": 10,
+      "afl_round": 17,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1805,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1713
+    },
+    {
+      "round_number": 10,
+      "afl_round": 17,
+      "matchup_index": 3,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1576,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1756
+    },
+    {
+      "round_number": 10,
+      "afl_round": 17,
+      "matchup_index": 4,
+      "coach_1_name": "Western Warriors",
+      "coach_1_score": 1904,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1865
+    },
+    {
+      "round_number": 11,
+      "afl_round": 17,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1719,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 1904
+    },
+    {
+      "round_number": 11,
+      "afl_round": 17,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1805,
+      "coach_2_name": "Pogers Bombers",
+      "coach_2_score": 1576
+    },
+    {
+      "round_number": 11,
+      "afl_round": 17,
+      "matchup_index": 3,
+      "coach_1_name": "Snow Coast",
+      "coach_1_score": 1713,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1756
+    },
+    {
+      "round_number": 11,
+      "afl_round": 17,
+      "matchup_index": 4,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1809,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1865
+    },
+    {
+      "round_number": 12,
+      "afl_round": 18,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1667,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1566
+    },
+    {
+      "round_number": 12,
+      "afl_round": 18,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1942,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 1809
+    },
+    {
+      "round_number": 12,
+      "afl_round": 18,
+      "matchup_index": 3,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1544,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1737
+    },
+    {
+      "round_number": 12,
+      "afl_round": 18,
+      "matchup_index": 4,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1653,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1833
+    },
+    {
+      "round_number": 13,
+      "afl_round": 19,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1829,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1531
+    },
+    {
+      "round_number": 13,
+      "afl_round": 19,
+      "matchup_index": 2,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1694,
+      "coach_2_name": "Western Warriors",
+      "coach_2_score": 2060
+    },
+    {
+      "round_number": 13,
+      "afl_round": 19,
+      "matchup_index": 3,
+      "coach_1_name": "Spread Eagle",
+      "coach_1_score": 1861,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1912
+    },
+    {
+      "round_number": 13,
+      "afl_round": 19,
+      "matchup_index": 4,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1678,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1810
+    },
+    {
+      "round_number": 14,
+      "afl_round": 20,
+      "matchup_index": 1,
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1655,
+      "coach_2_name": "Push Up Kings",
+      "coach_2_score": 1790
+    },
+    {
+      "round_number": 14,
+      "afl_round": 20,
+      "matchup_index": 2,
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1921,
+      "coach_2_name": "Spread Eagle",
+      "coach_2_score": 1668
+    },
+    {
+      "round_number": 14,
+      "afl_round": 20,
+      "matchup_index": 3,
+      "coach_1_name": "Pogers Bombers",
+      "coach_1_score": 1709,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1868
+    },
+    {
+      "round_number": 14,
+      "afl_round": 20,
+      "matchup_index": 4,
+      "coach_1_name": "Western Warriors",
+      "coach_1_score": 1864,
+      "coach_2_name": "The Cattery",
+      "coach_2_score": 1876
+    }
+  ],
+  "finals_results": [
+    {
+      "match_code": "QF",
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1949,
+      "coach_2_name": "Kalamata Pythons",
+      "coach_2_score": 1634
+    },
+    {
+      "match_code": "EF",
+      "coach_1_name": "The Cattery",
+      "coach_1_score": 1640,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1819
+    },
+    {
+      "match_code": "SF1",
+      "coach_1_name": "Push Up Kings",
+      "coach_1_score": 1797,
+      "coach_2_name": "Damos Magpies",
+      "coach_2_score": 1899
+    },
+    {
+      "match_code": "SF2",
+      "coach_1_name": "Kalamata Pythons",
+      "coach_1_score": 1897,
+      "coach_2_name": "Snow Coast",
+      "coach_2_score": 1830
+    },
+    {
+      "match_code": "PF",
+      "coach_1_name": "Push Up Kings",
+      "coach_1_score": 1708,
+      "coach_2_name": "Kalamata Pythons",
+      "coach_2_score": 2098
+    },
+    {
+      "match_code": "GF",
+      "coach_1_name": "Damos Magpies",
+      "coach_1_score": 1929,
+      "coach_2_name": "Kalamata Pythons",
+      "coach_2_score": 1768
+    }
+  ],
+  "ladder": [
+    {
+      "team": "Push Up Kings",
+      "played": 14,
+      "wins": 11,
+      "losses": 3,
+      "draws": 0,
+      "pointsFor": 25277,
+      "pointsAgainst": 24449,
+      "ladderPoints": 44
+    },
+    {
+      "team": "Damos Magpies",
+      "played": 14,
+      "wins": 9,
+      "losses": 5,
+      "draws": 0,
+      "pointsFor": 25672,
+      "pointsAgainst": 24195,
+      "ladderPoints": 36
+    },
+    {
+      "team": "Kalamata Pythons",
+      "played": 14,
+      "wins": 8,
+      "losses": 6,
+      "draws": 0,
+      "pointsFor": 24858,
+      "pointsAgainst": 24341,
+      "ladderPoints": 32
+    },
+    {
+      "team": "The Cattery",
+      "played": 14,
+      "wins": 8,
+      "losses": 6,
+      "draws": 0,
+      "pointsFor": 24518,
+      "pointsAgainst": 24379,
+      "ladderPoints": 32
+    },
+    {
+      "team": "Snow Coast",
+      "played": 14,
+      "wins": 7,
+      "losses": 7,
+      "draws": 0,
+      "pointsFor": 25287,
+      "pointsAgainst": 24621,
+      "ladderPoints": 28
+    },
+    {
+      "team": "Western Warriors",
+      "played": 14,
+      "wins": 6,
+      "losses": 8,
+      "draws": 0,
+      "pointsFor": 24666,
+      "pointsAgainst": 25193,
+      "ladderPoints": 24
+    },
+    {
+      "team": "Spread Eagle",
+      "played": 14,
+      "wins": 5,
+      "losses": 9,
+      "draws": 0,
+      "pointsFor": 23799,
+      "pointsAgainst": 24537,
+      "ladderPoints": 20
+    },
+    {
+      "team": "Pogers Bombers",
+      "played": 14,
+      "wins": 2,
+      "losses": 12,
+      "draws": 0,
+      "pointsFor": 23125,
+      "pointsAgainst": 25487,
+      "ladderPoints": 8
+    }
+  ]
+}
