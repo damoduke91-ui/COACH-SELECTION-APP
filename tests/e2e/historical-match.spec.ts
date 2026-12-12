@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 const season = JSON.parse(readFileSync("data/history/2025.json", "utf8"));
 const snapshots = JSON.parse(readFileSync("data/history/2025-player-stats.json", "utf8"));
+const season2024 = JSON.parse(readFileSync("data/history/2024.json", "utf8"));
+const snapshots2024 = JSON.parse(readFileSync("data/history/2024-player-stats.json", "utf8"));
 
 test.use({ channel: process.env.PLAYWRIGHT_CHANNEL });
 
@@ -25,9 +27,12 @@ test("browse the imported game on desktop and mobile without changing live data"
       { season_year: 2027, status: "active", premier_name: null },
       { season_year: 2026, status: "archived", premier_name: "Snow Coast" },
       { season_year: 2025, status: "archived", premier_name: "Damos Magpies" },
+      { season_year: 2024, status: "archived", premier_name: "The Cattery" },
     ];
     else if (url.searchParams.get("season_year") === "eq.2025") {
       body = url.pathname.endsWith("/super8_match_results") ? season.regular_results : season.finals_results;
+    } else if (url.searchParams.get("season_year") === "eq.2024") {
+      body = url.pathname.endsWith("/super8_match_results") ? season2024.regular_results : season2024.finals_results;
     }
     await route.fulfill({ json: body });
   });
@@ -36,7 +41,8 @@ test("browse the imported game on desktop and mobile without changing live data"
     requests++;
     const params = new URL(route.request().url()).searchParams;
     const key = params.has("final") ? `final-${params.get("final")}` : `round-${params.get("round")}-match-${params.get("match")}`;
-    await route.fulfill(requests === 1 ? { status: 503, json: { error: "Please try again." } } : { json: snapshots[key] });
+    const available = params.get("season") === "2024" ? snapshots2024 : snapshots;
+    await route.fulfill(requests === 1 ? { status: 503, json: { error: "Please try again." } } : { json: available[key] });
   });
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto("/history");
@@ -78,6 +84,19 @@ test("browse the imported game on desktop and mobile without changing live data"
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await grandFinal.getByRole("region", { name: "Historical player statistics", exact: true }).evaluate(element => element.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: "outputs/history-2025/grand-final-mobile.png" });
+  await page.getByRole("combobox", { name: "History season" }).selectOption("2024");
+  await expect(page.getByRole("button", { name: "View player stats" })).toHaveCount(62);
+  await grandFinal.getByRole("button", { name: "View player stats" }).click();
+  await expect(grandFinal.getByRole("heading", { name: /The Cattery\s*1961 points/ })).toBeVisible();
+  await expect(grandFinal.getByRole("table", { name: "The Cattery scoring players" }).getByRole("row")).toHaveCount(19);
+  await grandFinal.getByRole("button", { name: "Hide player stats" }).click();
+  const round4 = page.getByRole("heading", { name: "Super 8 Round 4", exact: true }).locator("..");
+  await round4.getByRole("button", { name: "View player stats" }).nth(1).click();
+  await expect(round4.getByRole("table", { name: "The Cattery scoring players" }).getByRole("row")).toHaveCount(18);
+  await expect(round4.getByText("17 players counted in the team score")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await round4.getByRole("region", { name: "Historical player statistics", exact: true }).evaluate(element => element.scrollIntoView({ block: "start" }));
+  await page.screenshot({ path: "outputs/history-2024/round-4-mobile.png" });
   await page.getByRole("combobox", { name: "History season" }).selectOption("2026");
   await expect(page.getByRole("button", { name: "View player stats" })).toHaveCount(0);
 });

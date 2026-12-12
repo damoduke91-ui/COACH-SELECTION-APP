@@ -1,0 +1,31 @@
+{
+  "source": {
+    "filename": "2024 Super 10 League.xlsm",
+    "sha256": "c9373d21a46c41bfd7b03c551b5b3fc83dba0a80a216a888331c333635e84dd0"
+  },
+  "imported_games": 62,
+  "expected_games": 62,
+  "squad_rows": 5704,
+  "scoring_rows": 2229,
+  "exceptions": [],
+  "notes": [
+    {
+      "match": "round-4-match-2",
+      "team": "The Cattery",
+      "scoring_players": 17,
+      "note": "Original workbook lineup retained; team score reconciles exactly."
+    },
+    {
+      "match": "round-7-match-3",
+      "team": "Push Up Kings",
+      "scoring_players": 17,
+      "note": "Original workbook lineup retained; team score reconciles exactly."
+    },
+    {
+      "match": "round-7-match-4",
+      "team": "Western Warriors",
+      "scoring_players": 17,
+      "note": "Original workbook lineup retained; team score reconciles exactly."
+    }
+  ]
+}
