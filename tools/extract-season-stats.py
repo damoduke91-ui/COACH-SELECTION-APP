@@ -107,7 +107,7 @@ report = {"source": source_info, "imported_games": len(matches), "expected_games
           "squad_rows": sum(len(team["players"]) for match in matches.values() for team in match["teams"]),
           "scoring_rows": sum(p["counts_to_total"] for match in matches.values() for team in match["teams"] for p in team["players"]),
           "exceptions": exceptions, "notes": notes}
-for filename, payload in [(f"{season_year}-player-stats.json", matches), 
+for filename, payload in [(f"{season_year}-player-stats.json", matches),
                           (f"{season_year}-player-stats-report.json", report)]:
     (output / filename).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 manifest_path = output / "player-stats-availability.json"
