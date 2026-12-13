@@ -2109,6 +2109,10 @@ async function handleExportTeamsXlsx() {
             </div>
 
             <div className="flex flex-wrap gap-3">
+              <Link href="/change-password"
+                className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">
+                Change password
+              </Link>
               <button
                 type="button"
                 onClick={() => void Promise.all([refreshDashboardData(), refreshDashboardFixture()])}
