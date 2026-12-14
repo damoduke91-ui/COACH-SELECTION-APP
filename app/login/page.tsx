@@ -171,7 +171,7 @@ export default function LoginPage() {
       <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-white/5 p-6">
         <h1 className="text-3xl font-bold">Coach Team Login</h1>
         <p className="mt-2 text-sm text-white/70">
-          Sign in with your Supabase Auth email and password.
+          Sign in with your email and password.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -239,6 +239,7 @@ export default function LoginPage() {
           >
             Forgot Password?
           </Link>
+          <Link href="/reset-code" className="mt-4 block text-sm font-semibold text-sky-200">Use a reset code</Link>
         </div>
 
         <div className="mt-6">

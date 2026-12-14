@@ -40,28 +40,25 @@ async function mockAuth(page: Page, signedIn = false) {
   return calls;
 }
 
-test("signed-in coach verifies the current password and preserves new-password spaces", async ({ page }) => {
+test("signed-in coach changes password immediately and preserves new-password spaces", async ({ page }) => {
   const calls = await mockAuth(page, true);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/change-password");
-  await page.getByLabel("Current password", { exact: true }).fill("wrong password");
+  await expect(page.getByLabel("Current password")).toHaveCount(0);
   await page.getByLabel("New password", { exact: true }).fill("  New password 42!  ");
   await page.getByLabel("Confirm new password", { exact: true }).fill("different");
-  await page.getByRole("button", { name: "Change password", exact: true }).click();
+  await page.getByRole("button", { name: "Save new password", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("do not match");
   expect(calls.updates).toHaveLength(0);
   await page.getByLabel("Confirm new password", { exact: true }).fill("  New password 42!  ");
-  await page.getByRole("button", { name: "Change password", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("current password is incorrect");
-  expect(calls.updates).toHaveLength(0);
-  await page.getByLabel("Current password", { exact: true }).fill("Old password 42!");
   await page.getByLabel("Show passwords").check();
   await expect(page.getByLabel("New password", { exact: true })).toHaveAttribute("type", "text");
   await page.getByLabel("Show passwords").uncheck();
-  await page.getByRole("button", { name: "Change password", exact: true }).click();
+  await page.getByRole("button", { name: "Save new password", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("password has been changed");
   expect(calls.updates).toHaveLength(1);
-  expect(calls.updates[0]).toMatchObject({ password: "  New password 42!  ", current_password: "Old password 42!" });
+  expect(calls.updates[0]).not.toHaveProperty("current_password");
+  expect(calls.updates[0]).toMatchObject({ password: "  New password 42!  " });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

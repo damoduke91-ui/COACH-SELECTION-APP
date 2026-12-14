@@ -43,6 +43,7 @@ export default function ForgotPasswordPage() {
       <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-white/5 p-6">
         <h1 className="text-3xl font-bold">Forgot password</h1>
         <p className="mt-2 text-sm text-white/70">Enter the email address you use to sign in. We&apos;ll send you a password reset link.</p>
+        <Link className="mt-4 block text-sky-200" href="/reset-code">Use a reset code from your admin</Link>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <div>
             <label htmlFor="email" className="mb-2 block text-sm font-medium text-white/80">Email</label>
