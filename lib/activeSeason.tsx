@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { setBrowserPools } from "./playersByCoach";
+import { loadDraftPools } from "./loadDraftPools";
 import { requireSeasonYear } from "./season";
 import { APP_ENV, supabase } from "./supabase";
 
@@ -37,7 +39,11 @@ export function ActiveSeasonProvider({ children }: { children: React.ReactNode }
         return;
       }
       try {
-        setSeasonYear(requireSeasonYear(result.data.season_year));
+        const year = requireSeasonYear(result.data.season_year);
+        const pools = await loadDraftPools(supabase, APP_ENV, year);
+        if (!mounted) return;
+        setBrowserPools(pools);
+        setSeasonYear(year);
         setError(null);
       } catch (seasonError) {
         setSeasonYear(null);
@@ -47,6 +53,7 @@ export function ActiveSeasonProvider({ children }: { children: React.ReactNode }
     }
 
     function clearActiveSeason() {
+      setBrowserPools(null);
       if (!mounted) return;
       setSeasonYear(null);
       setError(null);
