@@ -3,12 +3,11 @@
 import { useState } from "react";
 import { passwordValidation } from "../lib/passwords";
 
-export default function PasswordForm({ requireCurrent = false, saving, onSave }: {
-  requireCurrent?: boolean;
+export default function PasswordForm({ saving, onSave }: {
   saving: boolean;
-  onSave: (password: string, currentPassword: string) => Promise<void>;
+  onSave: (password: string) => Promise<void>;
 }) {
-  const [current, setCurrent] = useState("");
+
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [visible, setVisible] = useState(false);
@@ -16,14 +15,14 @@ export default function PasswordForm({ requireCurrent = false, saving, onSave }:
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const validation = requireCurrent && !current ? "Enter your current password." : passwordValidation(password, confirmation);
+    const validation = passwordValidation(password, confirmation);
     if (validation) { setError(validation); return; }
-    if (requireCurrent && current === password) { setError("Choose a password different from your current password."); return; }
+
     setError("");
-    await onSave(password, current);
+    await onSave(password);
   }
   const fields = [
-    ...(requireCurrent ? [{ id: "current-password", label: "Current password", value: current, change: setCurrent, autocomplete: "current-password" }] : []),
+
     { id: "new-password", label: "New password", value: password, change: setPassword, autocomplete: "new-password" },
     { id: "confirm-password", label: "Confirm new password", value: confirmation, change: setConfirmation, autocomplete: "new-password" },
   ];
@@ -46,7 +45,7 @@ export default function PasswordForm({ requireCurrent = false, saving, onSave }:
       {error && <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
       <button type="submit" disabled={saving}
         className="w-full rounded-xl bg-white px-4 py-3 font-semibold text-black disabled:opacity-50">
-        {saving ? "Saving..." : requireCurrent ? "Change password" : "Save new password"}
+        {saving ? "Saving..." : "Save new password"}
       </button>
     </form>
   );
