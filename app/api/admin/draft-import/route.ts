@@ -21,7 +21,7 @@ async function handle(req:Request) {
     if (!admin.data || admin.error) return fail("Admin access required.",403);
     const [settings,accounts] = await Promise.all([
       db.from("app_settings").select("season_year").eq("environment",env).single(),
-      db.from("profiles").select("coach_id,coach_name,team_name").eq("role","coach").eq("environment",accountEnv).order("coach_id")
+      db.from("profiles").select("id,coach_id,coach_name,team_name").eq("role","coach").eq("environment",accountEnv).order("coach_id")
     ]);
     const year = settings.data?.season_year;
     if (!year || !accounts.data) return fail("Unable to load the season and coaches.",503);
@@ -36,9 +36,32 @@ async function handle(req:Request) {
       } catch { return fail("Draft site unavailable. Upload the Excel export or try again later.",502); }
     }
     const existing = await db.from("season_draft_rosters").select("imported_at,source").eq("environment",env).eq("season_year",year).maybeSingle();
-    if (req.method==="GET") return Response.json({ year, coaches:accounts.data, existing:existing.data,
-      enabled:!existing.error && year===2027 && env==="production" && process.env.VERCEL_ENV==="production" },{headers});
-    if (existing.error || existing.data || env!=="production" || process.env.VERCEL_ENV!=="production" || year!==2027)
+    const coaches = accounts.data.map(({coach_id,coach_name,team_name})=>({coach_id,coach_name,team_name}));
+    const [season, activity, registrations] = await Promise.all([
+      db.from("competition_seasons").select("status").eq("environment",env).eq("season_year",year).single(),
+      Promise.all(["coach_team_selections","round_submissions","super8_match_results"].map(table=>
+        db.from(table).select("season_year").eq("environment",env).eq("season_year",year).limit(1))),
+      Promise.all(accounts.data.map(async account=>{
+        const {data,error}=await db.auth.admin.getUserById(account.id);
+        const user=data.user;
+        if(error || !user || !user.email_confirmed_at || Date.parse(user.banned_until ?? "")>Date.now())
+          return account.team_name || "Unnamed team";
+        return null;
+      }))
+    ]);
+    const blockers:string[]=[];
+    if(existing.error || season.error || activity.some(row=>row.error)) blockers.push("Could not verify season data. Refresh to retry.");
+    if(!season.error && (year!==2027 || season.data.status!=="active")) blockers.push("2027 must be the active season.");
+    if(activity.some(row=>row.data?.length)) blockers.push("Selections, submissions or results already exist.");
+    if(coaches.length!==8 || new Set(coaches.map(c=>c.coach_id)).size!==8 ||
+      new Set(coaches.map(c=>c.team_name?.trim().toLowerCase())).size!==8 ||
+      coaches.some(c=>!c.team_name?.trim() || !c.coach_name?.trim() || !Number.isInteger(c.coach_id) || c.coach_id<1))
+      blockers.push("Check that eight distinct coaches and teams are configured.");
+    for(const team of registrations) if(team) blockers.push("Unable to verify coach registration for "+team+".");
+    if (req.method==="GET") return Response.json({ year, coaches, existing:existing.data, blockers,
+      registered:registrations.filter(t=>t===null).length,
+      enabled:!blockers.length && !existing.error && year===2027 && env==="production" && process.env.VERCEL_ENV==="production" },{headers});
+    if (blockers.length || existing.error || existing.data || env!=="production" || process.env.VERCEL_ENV!=="production" || year!==2027)
       return fail("This season is unavailable or has already been imported.",409);
     const body = await req.json();
     if (body.confirm !== "IMPORT 2027" || body.year!==year || !Array.isArray(body.rows) || body.rows.length!==368 ||

@@ -18,7 +18,7 @@ test("preview room and Excel fallback without writing any real squads",async({pa
   await page.route("**/api/admin/draft-import*",async r=>{
     if(r.request().method()==="POST"){saves++;await r.fulfill({json:{saved:true}});return;}
     if(r.request().url().includes("?room=")){await r.fulfill({body:buffer});return;}
-    await r.fulfill({json:{coaches,year:2027,enabled:true,existing:saves?{source:"final.xlsx"}:null}});
+    await r.fulfill({json:{coaches,registered:8,blockers:[],year:2027,enabled:true,existing:saves?{source:"final.xlsx"}:null}});
   });
   await page.goto("/admin/draft-import");
   await page.getByText("Try a 2026 practice draft").click();
@@ -28,10 +28,14 @@ test("preview room and Excel fallback without writing any real squads",async({pa
   await page.getByText("Preview room").click();
   await expect(page.getByText(/Preview only/)).toBeVisible();
   await expect(page.locator("details")).toHaveCount(8);
-  await page.locator("input[type=file]").setInputFiles({name:"final.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer});
+  await page.getByLabel("Excel export").setInputFiles({name:"final.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer});
   const save=page.getByText("Import all eight squads");
   await expect(save).toBeDisabled();
+  await expect(page.getByText("Checks pending")).toBeVisible();
+  await page.getByLabel("Compare AFL playing list").setInputFiles({name:"players.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer});
+  await expect(page.getByText("Ready to confirm")).toBeVisible();
   await page.locator("select").first().selectOption("2");
+  await expect(page.getByText("Needs attention")).toBeVisible();
   await expect(save).toHaveCount(0);
   await page.locator("select").first().selectOption("1");
   await page.getByLabel("Type IMPORT 2027").fill("IMPORT 2027");
