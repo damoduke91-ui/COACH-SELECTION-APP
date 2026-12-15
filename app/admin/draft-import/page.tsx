@@ -1,5 +1,6 @@
 "use client";
 import { COACH_PLAYER_POOLS } from "../../../lib/playersByCoach";
+import { parseList, compareList, type ListedPlayer } from "../../../lib/draftReadiness";
 import Link from "next/link";
 import { useEffect,useState } from "react";
 import { supabase } from "../../../lib/supabase";
@@ -15,7 +16,7 @@ async function api(query="",body?:object) {
 }
 
 export default function DraftImport() {
-  const [config,setConfig]=useState<{year:number; coaches:Coach[]; enabled:boolean; existing:{source:string}|null}>();
+  const [config,setConfig]=useState<{year:number; registered:number; blockers:string[]; coaches:Coach[]; enabled:boolean; existing:{source:string}|null}>();
   const [room,setRoom]=useState("");
   const [rows,setRows]=useState<PickRow[]>([]);
   const [mapping,setMapping]=useState<Record<number,number>>({});
@@ -23,9 +24,27 @@ export default function DraftImport() {
   const [confirmation,confirm]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [list,setList]=useState<ListedPlayer[]>([]);
+  const [listName,setListName]=useState("");
+  const [listError,setListError]=useState("");
+  async function checkList(file:File) {
+    if(!config) return;
+    setBusy(true);confirm("");setList([]);setListName(file.name);setListError("");
+    try {
+      if(file.size>5000000) throw Error("Choose a playing list under 5 MB.");
+      const x=await import("xlsx");
+      const book=x.read(await file.arrayBuffer(),{type:"array",sheets:0});
+      setList(parseList(x.utils.sheet_to_json(book.Sheets[book.SheetNames[0]]),config.year));
+    } catch(e){setListError(e instanceof Error?e.message:"Check the playing list.");}
+    finally{setBusy(false);}
+  }
   useEffect(()=>{void api().then(r=>r.json()).then(setConfig).catch(e=>setError(e.message));},[]);
   const coaches=config?.coaches??[];
-  const {problems}=review(rows,coaches,mapping);
+  const squadIssues=rows.length ? review(rows,coaches,mapping).problems : [];
+  const differences=list.length ? compareList(rows,list) : [];
+  const problems=[...squadIssues,...differences];
+  const practice=/dummy|simulat|practice|test.room|2026/i.test(source);
+  const ready=!!config?.enabled && !config.blockers.length && !!rows.length && !practice && !!list.length && !problems.length;
   const groups=[...new Set(rows.map(r=>r.coach))];
   async function preview(file?:File) {
     setBusy(true);setError("");setRows([]);confirm("");
@@ -70,6 +89,36 @@ export default function DraftImport() {
     {error && <p role="alert" className="text-red-200">{error}</p>}
     {!config ? !error && <p>Checking access…</p> : config.existing ?
       <p role="status">Squads imported from {config.existing.source}. Coaches can refresh Team Selection to see their squads.</p> : <>
+      <section aria-label="Draft night readiness" className="space-y-3 rounded-2xl border border-white/15 bg-neutral-900 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold">Draft night readiness</h2>
+          <span role="status" className={ready?"text-emerald-300":"text-amber-200"}>
+            {ready?"Ready to confirm":config.blockers.length || listError || problems.length?"Needs attention":
+            rows.length && (practice || !config.enabled)?"Practice or preview only":"Checks pending"}
+          </span>
+        </div>
+        <dl className="divide-y divide-white/10 text-sm">
+          {[
+            ["Registered coaches",config.registered+" of 8 verified"],
+            ["Season and teams",config.blockers.length?"Review issues below":config.year+" active · No selections, submissions or results"],
+            ["Squads and positions",!rows.length?"Awaiting draft":squadIssues.length?"Review issues below":"8 teams · 46 each · All positions covered"],
+            ["Player numbers and names",!rows.length?"Awaiting draft":
+              new Set(rows.map(p=>p.number)).size===368 && rows.length===368 &&
+              new Set(rows.map(p=>p.name.trim().toLowerCase().replace(/\s+/g," "))).size===368 &&
+              rows.every(p=>p.name.trim() && p.number>0 && Number.isSafeInteger(p.number))?"368 unique players":"Check missing or duplicate players"],
+            [config.year+" playing list",listError?"Could not read file":!list.length?"Not checked":!rows.length?list.length+" players · Awaiting draft":
+              differences.length?differences.length+" discrepancies":rows.length+" picks matched"]
+          ].map(([title,value])=><div key={title} className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-neutral-300">{title}</dt><dd>{value}</dd></div>)}
+        </dl>
+        {config.blockers.map((b,i)=><p role="alert" key={i} className="text-amber-200">{b}</p>)}
+        <fieldset disabled={busy} className="space-y-2">
+          <label className="block">Compare AFL playing list <input className={field} type="file" accept=".xlsx" onChange={e=>{const f=e.target.files?.[0];if(f)void checkList(f);e.target.value="";}}/></label>
+          <p className="text-sm text-neutral-300">Optional Excel check in this browser only. Use the first sheet with Player No, Player Name, Club and Pos. Include Year to verify the season. Undrafted players are allowed.</p>
+          {listName && <button type="button" className="text-sky-200 underline" onClick={()=>{setList([]);setListError("");setListName("");confirm("");}}>Clear {listName}</button>}
+          {listError && <p role="alert" className="text-amber-200">{listError}</p>}
+        </fieldset>
+        {problems.length>0 && <ul role="alert" className="max-h-52 overflow-auto text-amber-200">{problems.map(p=><li key={p}>{p}</li>)}</ul>}
+      </section>
       <p>Enter the completed draft room ID or upload its Excel export. Previewing won’t change any teams.</p>
       <fieldset disabled={busy} className="space-y-4">
         <div className="flex flex-wrap gap-3"><input aria-label="Draft room ID" placeholder="Draft room ID" className={field} value={room} onChange={e=>setRoom(e.target.value)}/>
@@ -90,9 +139,9 @@ export default function DraftImport() {
                 {squad.map((p,i)=><div key={i} className="border-t border-white/10 py-2">#{p.pick} · {p.name} · {p.club} · {p.pos}</div>)}</details>
             </section>;
           })}
-          {problems.length ? <ul role="alert" className="text-amber-200">{problems.map(p=><li key={p}>{p}</li>)}</ul> :
-            !config.enabled || /dummy|simulat|practice|test.room|2026/i.test(source) ? <p>Preview only. Saving is disabled for this source or season.</p> :
-            <div className="space-y-3"><p>All eight squads passed validation. Confirm this is the final 2027 draft. This import can only be saved once.</p>
+          {problems.length || config.blockers.length || listError ? <p>Resolve the issues in Draft night readiness before saving.</p> :
+            !config.enabled || practice ? <p>Preview only. Saving is disabled for this source or season.</p> :
+            <div className="space-y-3"><p>All eight squads passed squad checks. {!list.length && "The AFL playing list has not been checked."} Confirm this is the final 2027 draft. This import can only be saved once.</p>
               <label className="block">Type IMPORT 2027 <input className={field} value={confirmation} onChange={e=>confirm(e.target.value)}/></label>
               <button className={button} disabled={confirmation!=="IMPORT 2027"} onClick={()=>void save()}>Import all eight squads</button>
             </div>}
