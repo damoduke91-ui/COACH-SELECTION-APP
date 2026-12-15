@@ -26,6 +26,7 @@ const points = (stat: FinalsLiveStat) =>
   stat.d * 3 + stat.m * 4 + stat.g * 6 + stat.b + stat.t * 4 + stat.ho + stat.ff - stat.fa;
 
 export function calculateFinalsLiveScore(params: {
+  pools?: import("./draftImport").Pools | null;
   coachId: number;
   coachName: string;
   teamData: TeamData;
@@ -38,7 +39,7 @@ export function calculateFinalsLiveScore(params: {
   const playerClubs = new Map<string, string>();
 
   for (const players of Object.values(
-    getPlayersForCoach({ coachId: params.coachId, coachName: params.coachName }),
+    params.pools ? params.pools[params.coachId] : getPlayersForCoach({ coachId: params.coachId, coachName: params.coachName }),
   )) {
     for (const player of players) {
       playerClubs.set(normaliseName(player.name), normaliseClub(player.club));

@@ -1,0 +1,103 @@
+"use client";
+import { COACH_PLAYER_POOLS } from "../../../lib/playersByCoach";
+import Link from "next/link";
+import { useEffect,useState } from "react";
+import { supabase } from "../../../lib/supabase";
+import { parsePicks,review,type PickRow,type Coach } from "../../../lib/draftImport";
+
+async function api(query="",body?:object) {
+  const {data}=await supabase.auth.getSession();
+  if (!data.session) throw Error("Sign in as an admin.");
+  const res=await fetch("/api/admin/draft-import"+query,{cache:"no-store",method:body?"POST":"GET",
+    headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if (!res.ok) throw Error((await res.json()).error);
+  return res;
+}
+
+export default function DraftImport() {
+  const [config,setConfig]=useState<{year:number; coaches:Coach[]; enabled:boolean; existing:{source:string}|null}>();
+  const [room,setRoom]=useState("");
+  const [rows,setRows]=useState<PickRow[]>([]);
+  const [mapping,setMapping]=useState<Record<number,number>>({});
+  const [source,setSource]=useState("");
+  const [confirmation,confirm]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  useEffect(()=>{void api().then(r=>r.json()).then(setConfig).catch(e=>setError(e.message));},[]);
+  const coaches=config?.coaches??[];
+  const {problems}=review(rows,coaches,mapping);
+  const groups=[...new Set(rows.map(r=>r.coach))];
+  async function preview(file?:File) {
+    setBusy(true);setError("");setRows([]);confirm("");
+    try {
+      const data=file?await file.arrayBuffer():await (await api("?room="+encodeURIComponent(room.trim()))).arrayBuffer();
+      if(data.byteLength>3000000) throw Error("Choose the original draft export under 3 MB.");
+      const x=await import("xlsx");
+      const book=x.read(data,{type:"array",sheetRows:400});
+      const sheet=book.Sheets["Live Draft Result"]??book.Sheets["Overall Picks"];
+      if(!sheet) throw Error("Choose Live Draft Result or Overall Picks from the draft app.");
+      const picks=parsePicks(x.utils.sheet_to_json(sheet));
+      if(!picks.length) throw Error("No draft picks found.");
+      setSource(file?file.name:"Room "+room.trim());
+      const matches:Record<number,number>={};
+      for(const p of picks) {
+        const coach=coaches.find(c=>[c.team_name,c.coach_name,c.coach_name?.split(" ")[0]].some(n=>n?.toLowerCase()===p.label.toLowerCase()));
+        if(coach) matches[p.coach]=coach.coach_id;
+      }
+      setMapping(matches);setRows(picks);
+    } catch(e){setError(e instanceof Error?e.message:"Check the export.");}
+    finally{setBusy(false);}
+  }
+  function demo(){
+    const entries=Object.entries(COACH_PLAYER_POOLS);
+    const picks=entries.flatMap(([label,pool],i)=>Object.entries(pool).flatMap(([pos,players])=>
+      players.map(player=>({...player,pos}))).map((p,j)=>({...p,pick:j*8+i+1,coach:i+1,label})));
+    setMapping(Object.fromEntries(entries.map(([label],i)=>[i+1,coaches.find(c=>c.coach_name===label)?.coach_id??0])));
+    setRows(picks);setSource("2026 practice draft");setError("");confirm("");
+  }
+  async function save(){
+    setBusy(true);setError("");
+    try{
+      await api("",{source,year:config?.year,rows,mapping,confirm:confirmation});
+      window.location.replace("/admin/draft-import");
+    }catch(e){setError(e instanceof Error?e.message:"Check the import status.");setBusy(false);}
+  }
+  const field="rounded-xl border border-white/20 bg-neutral-900 p-3 max-w-full";
+  const button="rounded-xl bg-white px-4 py-3 font-semibold text-black disabled:opacity-40";
+  return <main className="mx-auto max-w-4xl space-y-5 px-4 py-8 text-white">
+    <Link href="/dashboard" className="text-sky-200">← Dashboard</Link>
+    <h1 className="text-3xl font-bold">{config?.year} Draft import</h1>
+    {error && <p role="alert" className="text-red-200">{error}</p>}
+    {!config ? !error && <p>Checking access…</p> : config.existing ?
+      <p role="status">Squads imported from {config.existing.source}. Coaches can refresh Team Selection to see their squads.</p> : <>
+      <p>Enter the completed draft room ID or upload its Excel export. Previewing won’t change any teams.</p>
+      <fieldset disabled={busy} className="space-y-4">
+        <div className="flex flex-wrap gap-3"><input aria-label="Draft room ID" placeholder="Draft room ID" className={field} value={room} onChange={e=>setRoom(e.target.value)}/>
+          <button className={button} disabled={!room.trim()} onClick={()=>void preview()}>Preview room</button></div>
+        <label className="block">Excel export <input className={field} type="file" accept=".xlsx" onChange={e=>{const f=e.target.files?.[0];if(f)void preview(f);e.target.value="";}}/></label>
+        <button className="text-sky-200 underline" onClick={demo}>Try a 2026 practice draft</button>
+        {rows.length>0 && <>
+          <h2 className="text-xl font-bold">{source} · {rows.length} picks</h2>
+          <p>Check every assignment. Expand a squad to review its players.</p>
+          {groups.map(id=>{
+            const squad=rows.filter(r=>r.coach===id);
+            return <section key={id} className="rounded-xl border border-white/15 p-4">
+              <label className="flex flex-wrap items-center justify-between gap-2">{squad[0].label} · Draft coach {id}
+                <select className={field} value={mapping[id]||""} onChange={e=>{setMapping({...mapping,[id]:Number(e.target.value)});confirm("");}}>
+                  <option value="">Choose team</option>{coaches.map(c=><option key={c.coach_id} value={c.coach_id}>{c.team_name} · {c.coach_name}</option>)}
+                </select></label>
+              <details><summary className="cursor-pointer text-sky-200">{squad.length} players</summary>
+                {squad.map((p,i)=><div key={i} className="border-t border-white/10 py-2">#{p.pick} · {p.name} · {p.club} · {p.pos}</div>)}</details>
+            </section>;
+          })}
+          {problems.length ? <ul role="alert" className="text-amber-200">{problems.map(p=><li key={p}>{p}</li>)}</ul> :
+            !config.enabled || /dummy|simulat|practice|test.room|2026/i.test(source) ? <p>Preview only. Saving is disabled for this source or season.</p> :
+            <div className="space-y-3"><p>All eight squads passed validation. Confirm this is the final 2027 draft. This import can only be saved once.</p>
+              <label className="block">Type IMPORT 2027 <input className={field} value={confirmation} onChange={e=>confirm(e.target.value)}/></label>
+              <button className={button} disabled={confirmation!=="IMPORT 2027"} onClick={()=>void save()}>Import all eight squads</button>
+            </div>}
+        </>}
+      </fieldset>{busy && <p role="status">Processing draft…</p>}
+    </>}
+  </main>;
+}

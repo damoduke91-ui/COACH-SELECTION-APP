@@ -2033,6 +2033,11 @@ function normalizeValue(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+let browserPools: Record<number,CoachPlayerPool> | null = null;
+export function setBrowserPools(pools: Record<number,CoachPlayerPool> | null) {
+  if (typeof window !== "undefined") browserPools = pools;
+}
+
 export function getPlayersForCoach(params: {
   coachId?: number | null;
   coachName?: string | null;
@@ -2040,6 +2045,7 @@ export function getPlayersForCoach(params: {
   const coachName = params.coachName?.trim() ?? "";
   const coachId = params.coachId != null ? String(params.coachId) : "";
 
+  if (browserPools) return browserPools[Number(coachId)] ?? EMPTY_POOL;
   const directNameMatch = COACH_PLAYER_POOLS[coachName];
   if (directNameMatch) {
     return directNameMatch;

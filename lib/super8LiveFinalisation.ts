@@ -1,4 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { loadDraftPools } from "./loadDraftPools.ts";
+import type { Pools } from "./draftImport.ts";
 import { getPlayersForCoach } from "./playersByCoach.ts";
 
 type AdminSupabaseClient = SupabaseClient;
@@ -166,10 +168,11 @@ function calculatePlayerPoints(stat: PlayerStatRow | null): number | null {
 }
 
 function buildPlayerClubLookup(params: {
+  pools: Pools | null;
   coachId: number;
   coachName: string;
 }): Map<string, PlayerClubInfo> {
-  const pool = getPlayersForCoach(params);
+  const pool = params.pools ? params.pools[params.coachId] : getPlayersForCoach(params);
   const lookup = new Map<string, PlayerClubInfo>();
 
   for (const players of Object.values(pool)) {
@@ -484,6 +487,7 @@ export async function finaliseSuper8RoundFromLiveStats(params: {
 
     if (fixtureError) throw new Error(`Super 8 fixture load failed: ${fixtureError.message}`);
 
+    const pools = await loadDraftPools(supabase, environment, seasonYear);
     const fixtureMatches = buildFixtureMatches((fixtureData ?? []) as FixtureRow[]);
 
     if (fixtureMatches.length === 0) {
@@ -536,13 +540,13 @@ export async function finaliseSuper8RoundFromLiveStats(params: {
         teamData: parseTeamData(coach1Submission.team_data),
         statsMap,
         importedClubCodes,
-        playerLookup: buildPlayerClubLookup({ coachId: match.coach1Id, coachName: match.coach1Name }),
+        playerLookup: buildPlayerClubLookup({ pools, coachId: match.coach1Id, coachName: match.coach1Name }),
       });
       const coach2Rows = buildCoachBreakdownRows({
         teamData: parseTeamData(coach2Submission.team_data),
         statsMap,
         importedClubCodes,
-        playerLookup: buildPlayerClubLookup({ coachId: match.coach2Id, coachName: match.coach2Name }),
+        playerLookup: buildPlayerClubLookup({ pools, coachId: match.coach2Id, coachName: match.coach2Name }),
       });
       const pendingSelectedPlayers = [...coach1Rows, ...coach2Rows].filter(
         (row) => row.selectedType === "X" && !row.played && !row.clubImported

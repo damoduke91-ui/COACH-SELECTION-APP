@@ -13,6 +13,7 @@ import {
   calculateFinalsLiveScore,
   type FinalsLiveStat,
 } from "../../../../lib/finalsLiveScores";
+import { loadDraftPools } from "../../../../lib/loadDraftPools";
 import { APP_ENV, supabaseAdmin } from "../../../../lib/supabaseAdmin";
 import { requireSeasonYear } from "../../../../lib/season";
 
@@ -121,6 +122,7 @@ export async function POST(request: NextRequest) {
     const finalsWeek = weekFromAfl;
     const matchCodes = MATCHES_BY_WEEK[finalsWeek];
     const seasonYear = requireSeasonYear(settings.season_year);
+    const pools = await loadDraftPools(supabaseAdmin, APP_ENV, seasonYear);
 
     const [regularQuery, finalsQuery, statsQuery, submissionsQuery] = await Promise.all([
       supabaseAdmin
@@ -254,6 +256,7 @@ export async function POST(request: NextRequest) {
       if (!homeSubmission || !awaySubmission || !homeCoachId || !awayCoachId) continue;
 
       const homeScore = calculateFinalsLiveScore({
+        pools,
         coachId: homeCoachId,
         coachName: homeSubmission.coach_name,
         teamData: homeSubmission.team_data,
@@ -261,6 +264,7 @@ export async function POST(request: NextRequest) {
         aflRound,
       });
       const awayScore = calculateFinalsLiveScore({
+        pools,
         coachId: awayCoachId,
         coachName: awaySubmission.coach_name,
         teamData: awaySubmission.team_data,
