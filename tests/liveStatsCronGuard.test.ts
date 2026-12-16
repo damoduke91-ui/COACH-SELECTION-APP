@@ -1,3 +1,4 @@
+import * as schedule from "../lib/aflScheduleRefresh.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -10,11 +11,21 @@ const compiled = ts.transpileModule(readFileSync(new URL("../app/api/cron/live-a
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function harness(configured?: string) {
+function harness(configured?: string, upcoming = false) {
   const writes: unknown[] = [];
   const events: Record<string, unknown>[] = [];
   let fetches = 0;
   const query = (table: string) => {
+    if (upcoming && table === "afl_matches") {
+      const q = {
+        select: () => q, eq: () => q, is: () => q, in: () => q, gte: () => q,
+        order: () => q, data: [],
+        lte: () => ({data:[{afl_match_id:9218, afl_match_provider_id:"CD_M20270141702",
+          home_team_provider_id:"A",away_team_provider_id:"B",afl_round:17,status:"PLACEHOLDER"}]}),
+        update: (payload: unknown) => { writes.push({ table, payload }); return q; },
+      };
+      return q;
+    }
     const q = { select: () => q, eq: () => q,
       maybeSingle: async () => ({ data: { current_afl_round: 1, season_year: 2027 }, error: null }),
       single: async () => ({ data: { status: "active" }, error: null }),
@@ -23,17 +34,30 @@ function harness(configured?: string) {
     return q;
   };
   const exports: { GET?: (request: unknown) => Promise<Response> } = {};
-  runInNewContext(compiled, { exports, URL, Date, Error,
+  runInNewContext(compiled, { exports, URL, Date: class extends Date { static now() { return Date.parse("2027-04-01T04:00:02Z"); } }, Error,
     process: { env: { NEXT_PUBLIC_SUPABASE_URL: "https://mock.local", SUPABASE_SERVICE_ROLE_KEY: "mock", LIVE_STATS_ADMIN_SECRET: "test-secret", AFL_COMP_SEASON_ID: configured } },
-    fetch: async () => { fetches++; return { ok: true, json: async () => ({ matches: [{ id: 1, status: "CONCLUDED", providerId: "CD_M20260140101", compSeason: { providerId: "CD_S2026014" } }] }) }; },
+    fetch: async (url: URL) => {
+      fetches++;
+      if (upcoming) {
+        assert.equal(url.searchParams.get("pageSize"),"300");
+        assert.equal(url.searchParams.has("roundNumber"),false);
+        return {ok:true,json:async()=>({matches:[
+          {id:9218,providerId:"CD_M20270141702",round:{roundNumber:17},status:"SCHEDULED",
+            home:{team:{providerId:"A"}},away:{team:{providerId:"B"}},venue:{name:"MCG"},
+            utcStartTime:"2027-07-02T09:30:00Z"},
+          {id:9999,providerId:"CD_M20270142501",round:{roundNumber:25},status:"LIVE"},
+        ]})};
+      }
+      return { ok: true, json: async () => ({ matches: [{ id: 1, status: "CONCLUDED", providerId: "CD_M20260140101", compSeason: { providerId: "CD_S2026014" } }] }) }; },
     require(name: string) {
       if (name === "next/server") return { NextResponse: { json: (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), init) } };
       if (name === "@supabase/supabase-js") return { createClient: () => ({ from: query }) };
+      if (name.endsWith("/aflScheduleRefresh")) return schedule;
       if (name.endsWith("/liveStatsGuards")) return guards;
       if (name.endsWith("/season")) return { requireSeasonYear };
       if (name.endsWith("/liveStatsTelemetry")) return { createLiveStatsTelemetry: () => ({ start: async () => {}, update: async (v: Record<string, unknown>) => { events.push(v); }, finish: async (v: Record<string, unknown>) => { events.push(v); } }) };
       if (name.endsWith("/aflLiveStats")) return {};
-      if (name.endsWith("/super8LiveFinalisation")) return { finaliseSuper8RoundFromLiveStats: () => { throw Error("Finalisation must not run"); } };
+      if (name.endsWith("/super8LiveFinalisation")) return { finaliseSuper8RoundFromLiveStats: () => { if(upcoming) return null; throw Error("Finalisation must not run"); } };
       throw Error(`Unexpected module: ${name}`);
     },
   });
@@ -72,4 +96,15 @@ test("an unconfigured new season is a successful skip without AFL requests or st
     assert.equal(h.writes.length, 0);
     assert.equal(h.events.at(-1)?.status, "skipped");
   }
+});
+
+test("hourly cron updates a future fixture without importing future live matches",async()=>{
+  const h=harness("102",true);
+  const response=await h.get(new Headers({"x-admin-secret":"test-secret"}));
+  const body=await response.json();
+  assert.equal(response.status,200, JSON.stringify(body));
+  assert.deepEqual(h.writes,[{table:"afl_matches",payload:{
+    status:"SCHEDULED",venue:"MCG",utc_start_time:"2027-07-02T09:30:00.000Z",
+    updated_at:"2027-04-01T04:00:02.000Z",
+  }}]);
 });
