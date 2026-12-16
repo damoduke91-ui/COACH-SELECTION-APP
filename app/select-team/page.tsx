@@ -1,5 +1,6 @@
 "use client";
 
+import { availabilityForRound, getAflAppTeamCode, type PlayerStatus, type TeamListRow } from "../../lib/playerAvailability";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as coachConfigModule from "../../lib/coachConfig";
@@ -95,7 +96,7 @@ type AppSettingsRow = {
   lockout_timezone?: string | null;
   lockout_at?: string | null;
   current_afl_round?: number | null;
-  latest_team_list_round?: number | null;
+  team_list_sync_at?: string | null;
   current_super8_round?: number | null;
 };
 
@@ -112,20 +113,6 @@ type RoundSubmissionRow = {
   afl_round: number | null;
   lockout_at: string;
   snapshot_created_at: string;
-};
-
-type PlayerStatus =
-  | "Playing"
-  | "Not Playing"
-  | "Extended Interchange"
-  | "Emergency";
-
-type TeamListRow = {
-  round: number | null;
-  player_name: string | null;
-  afl_team: string | null;
-  role1: string | null;
-  role2: string | null;
 };
 
 const POSITIONS: PositionKey[] = ["KD", "DEF", "MID", "FOR", "KF", "RUC"];
@@ -240,135 +227,11 @@ type WeekdayName = (typeof WEEKDAY_OPTIONS)[number];
 type EffectiveLockoutCause = "none" | "manual" | "scheduled" | "manual_and_scheduled";
 
 const PLAYER_STATUS_CLASSES: Record<PlayerStatus, string> = {
+  "Awaiting team": "bg-slate-400",
   Playing: "bg-green-400 shadow-green-400/40",
   "Not Playing": "bg-red-500 shadow-red-500/40",
   Emergency: "bg-yellow-400 shadow-yellow-400/40",
   "Extended Interchange": "bg-blue-400 shadow-blue-400/40",
-};
-
-const AFL_TEAM_NAME_ALIASES: Record<string, string> = {
-  ADE: "Adelaide",
-  Adelaide: "Adelaide",
-  BRI: "Brisbane",
-  BRL: "Brisbane",
-  Brisbane: "Brisbane",
-  CAR: "Carlton",
-  Carlton: "Carlton",
-  COL: "Collingwood",
-  Collingwood: "Collingwood",
-  ESS: "Essendon",
-  Essendon: "Essendon",
-  FRE: "Fremantle",
-  Fremantle: "Fremantle",
-  GEE: "Geelong",
-  Geelong: "Geelong",
-  GCS: "Gold Coast",
-  "Gold Coast": "Gold Coast",
-  GWS: "GWS GIANTS",
-  "GWS GIANTS": "GWS GIANTS",
-  HAW: "Hawthorn",
-  Hawthorn: "Hawthorn",
-  MEL: "Melbourne",
-  Melbourne: "Melbourne",
-  NTH: "North Melbourne",
-  NM: "North Melbourne",
-  "North Melbourne": "North Melbourne",
-  PTA: "Port Adelaide",
-  "Port Adelaide": "Port Adelaide",
-  RIC: "Richmond",
-  Richmond: "Richmond",
-  STK: "St Kilda",
-  "St Kilda": "St Kilda",
-  SYD: "Sydney",
-  Sydney: "Sydney",
-  WCE: "West Coast",
-  "West Coast": "West Coast",
-  WBU: "Western Bulldogs",
-  "Western Bulldogs": "Western Bulldogs",
-};
-
-const AFL_APP_TEAM_CODES: Record<string, string> = {
-  adelaide: "ADE",
-  brisbane: "BRI",
-  carlton: "CAR",
-  collingwood: "COL",
-  essendon: "ESS",
-  fremantle: "FRE",
-  geelong: "GEE",
-  "gold coast": "GCS",
-  "gws giants": "GWS",
-  hawthorn: "HAW",
-  melbourne: "MEL",
-  "north melbourne": "NM",
-  "port adelaide": "PTA",
-  richmond: "RIC",
-  "st kilda": "STK",
-  sydney: "SYD",
-  "west coast": "WCE",
-  "western bulldogs": "WBU",
-};
-
-const FOOTYWIRE_TO_AFL_PLAYER_NAME: Record<string, string> = {
-  "alex neal bullen": "Alex N-Bullen",
-  "andy m wakefield": "Andy Moniz-Wakefield",
-  "archer d wicks": "Archer Day-Wicks",
-  "archie may": "Archer May",
-  "bradley close": "Brad Close",
-  "brandon z thatcher": "Brandon Zerk-Thatcher",
-  "callum c jones": "Callum Coleman-Jones",
-  "cameron mackenzie": "Cam Mackenzie",
-  "cameron rayner": "Cam Rayner",
-  "chris scerri": "Christopher Scerri",
-  "daniel butler": "Dan Butler",
-  "darcy b jones": "Darcy Byrne-Jones",
-  "harrison himmelberg": "Harry Himmelberg",
-  "jackson macrae": "Jack Macrae",
-  "jamarra u hagan": "Jamarra Ugle-Hagan",
-  "jason h francis": "Jason Horne-Francis",
-  "joseph fonti": "Joe Fonti",
-  "josh weddle": "Joshua Weddle",
-  "lachlan ash": "Lachie Ash",
-  "lachlan fogarty": "Lachie Fogarty",
-  "lachlan jones": "Lachie Jones",
-  "lachlan schultz": "Lachie Schultz",
-  "lachlan weller": "Lachie Weller",
-  "lachie sullivan": "Lachlan Sullivan",
-  "leo lombard": "Leonardo Lombard",
-  "luke d uniacke": "Luke Davies-Uniacke",
-  "matthew flynn": "Matt Flynn",
-  "matthew roberts": "Matt Roberts",
-  "matt carroll": "Matthew Carroll",
-  "matt cottrell": "Matthew Cottrell",
-  "matt johnson": "Matthew Johnson",
-  "matt owies": "Matthew Owies",
-  "mitchell knevitt": "Mitch Knevitt",
-  "mitchell lewis": "Mitch Lewis",
-  "mitchito owens": "Mitch Owens",
-  "nasiah w milera": "Nasiah Wanganeen-Milera",
-  "nick madden": "Nicholas Madden",
-  "nicholas coffield": "Nick Coffield",
-  "nicholas holman": "Nick Holman",
-  "nikolas cox": "Nik Cox",
-  "noah r thomson": "Noah Roberts-Thomson",
-  "ollie dempsey": "Oliver Dempsey",
-  "ollie greeves": "Oliver Greeves",
-  "oliver h brown": "Oliver Hayes-Brown",
-  "oliver wines": "Ollie Wines",
-  "robert hansen": "Robert Hansen Jr",
-  "saad e hawli": "Saad El-Hawli",
-  "sam collins": "Samuel Collins",
-  "samuel cumming": "Sam Cumming",
-  "samuel grlj": "Sam Grlj",
-  "samuel swadling": "Sam Swadling",
-  "tom edwards": "Thomas Edwards",
-  "timothy english": "Tim English",
-  "thomas burton": "Tom Burton",
-  "thomas liberatore": "Tom Liberatore",
-  "tom stewart": "Thomas Stewart",
-  "will edwards": "William Edwards",
-  "will hayes": "William Hayes",
-  "zachary williams": "Zac Williams",
-  "zachary merrett": "Zach Merrett",
 };
 
 function isValidTimeZone(value: string): boolean {
@@ -651,12 +514,7 @@ function normaliseAppSettingsRow(input: unknown): AppSettingsRow {
         : Number.isFinite(Number(row.current_afl_round))
           ? Number(row.current_afl_round)
           : null,
-    latest_team_list_round:
-      typeof row.latest_team_list_round === "number"
-        ? row.latest_team_list_round
-        : Number.isFinite(Number(row.latest_team_list_round))
-          ? Number(row.latest_team_list_round)
-          : null,
+    team_list_sync_at: typeof row.team_list_sync_at === "string" ? row.team_list_sync_at : null,
     current_super8_round:
       typeof row.current_super8_round === "number"
         ? row.current_super8_round
@@ -849,142 +707,16 @@ function formatTimestamp(value: string | null | undefined): string {
   });
 }
 
-function cleanStatusText(value: string | null | undefined): string {
-  return String(value ?? "").trim();
-}
-
-function normalisePlayerName(value: string | null | undefined): string {
-  return cleanStatusText(value)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/&/g, "and")
-    .replace(/['`.]/g, "")
-    .replace(/[-_]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function resolveFootywirePlayerName(value: string | null | undefined): string {
-  const normalisedName = normalisePlayerName(value);
-  return FOOTYWIRE_TO_AFL_PLAYER_NAME[normalisedName] ?? cleanStatusText(value);
-}
-
-function startsWithEmergency(value: string | null | undefined): boolean {
-  return cleanStatusText(value).toLowerCase().startsWith("emerg");
-}
-
-function isInterchangeRole(value: string | null | undefined): boolean {
-  return cleanStatusText(value).toUpperCase() === "INT";
-}
-
-function normaliseAflTeamName(value: string | null | undefined): string {
-  const cleaned = cleanStatusText(value);
-
-  if (!cleaned) {
-    return "";
-  }
-
-  return AFL_TEAM_NAME_ALIASES[cleaned] ?? AFL_TEAM_NAME_ALIASES[cleaned.toUpperCase()] ?? cleaned;
-}
-
-function getAflAppTeamCode(value: string | null | undefined): string {
-  const cleaned = value?.trim() ?? "";
-
-  if (!cleaned) {
-    return "";
-  }
-
-  const upper = cleaned.toUpperCase();
-  if (upper === "WB" || upper === "WBD") return "WBU";
-  if (upper === "PA") return "PTA";
-  if (upper === "GC") return "GCS";
-
-  if (Object.values(AFL_APP_TEAM_CODES).includes(upper)) {
-    return upper;
-  }
-
-  return AFL_APP_TEAM_CODES[normaliseAflTeamName(cleaned).toLowerCase()] ?? "";
-}
-
-function isAflTeamAnnouncedForRound(
-  round: number,
-  teamList: TeamListRow[],
-  playerClub: string
-): boolean {
-  const normalisedPlayerClub = normaliseAflTeamName(playerClub).toLowerCase();
-
-  if (!normalisedPlayerClub) {
-    return false;
-  }
-
-  return teamList.some(
-    (row) =>
-      Number(row.round) === round &&
-      normaliseAflTeamName(row.afl_team).toLowerCase() === normalisedPlayerClub
-  );
-}
-
-function getPlayerStatus(
-  playerName: string,
-  round: number,
-  teamList: TeamListRow[]
-): PlayerStatus | null {
-  const trimmedName = cleanStatusText(playerName);
-
-  if (!trimmedName) {
-    return null;
-  }
-
-  const matchingRow = teamList.find(
-    (row) =>
-      Number(row.round) === round &&
-      normalisePlayerName(resolveFootywirePlayerName(row.player_name)) ===
-        normalisePlayerName(resolveFootywirePlayerName(trimmedName))
-  );
-
-  if (!matchingRow) {
-    return "Not Playing";
-  }
-
-  if (startsWithEmergency(matchingRow.role1) || startsWithEmergency(matchingRow.role2)) {
-    return "Emergency";
-  }
-
-  const aflTeam = normaliseAflTeamName(matchingRow.afl_team);
-
-  if (isInterchangeRole(matchingRow.role2) && aflTeam) {
-    const teamRows = teamList.filter(
-      (row) =>
-        Number(row.round) === round &&
-        normaliseAflTeamName(row.afl_team).toLowerCase() === aflTeam.toLowerCase()
-    );
-
-    const interchangeCount = teamRows.filter((row) => isInterchangeRole(row.role2)).length;
-    const emergencyCount = teamRows.filter(
-      (row) => startsWithEmergency(row.role1) || startsWithEmergency(row.role2)
-    ).length;
-
-    if (interchangeCount === 8 && emergencyCount === 0) {
-      return "Extended Interchange";
-    }
-  }
-
-  return "Playing";
-}
-
 function PlayerStatusBadge({
   status,
-  tooltip,
 }: {
   status: PlayerStatus | null;
-  tooltip?: string;
 }) {
   if (!status) {
     return null;
   }
 
-  const label = tooltip ?? status;
+  const label = status === "Awaiting team" ? "Team list not yet available" : status;
 
   return (
     <span
@@ -1075,7 +807,7 @@ export default function SelectTeamPage() {
   );
   const [lockoutScheduleAt, setLockoutScheduleAt] = useState<string | null>(null);
   const [currentAflRound, setCurrentAflRound] = useState<number | null>(null);
-  const [latestTeamListRound, setLatestTeamListRound] = useState<number | null>(null);
+  const [teamListSyncAt, setTeamListSyncAt] = useState<string | null>(null);
   const [currentSuper8Round, setCurrentSuper8Round] = useState<number | null>(null);
   const [finalsWeekOneEligibleNames, setFinalsWeekOneEligibleNames] = useState<Set<string>>(
     new Set(),
@@ -1158,7 +890,9 @@ export default function SelectTeamPage() {
   const selectedCoach =
     coachConfigs.find((coach) => coach.id === selectedCoachId) ?? coachConfigs[0];
   const selectedCoachTeamName = COACH_TEAM_NAMES[selectedCoach?.id] ?? selectedCoach?.name ?? "Coach";
-  const playerStatusRound = latestTeamListRound ?? currentAflRound;
+  const playerStatusRound = currentAflRound;
+  const availability = useMemo(() => availabilityForRound(weeklyTeamListRows, playerStatusRound),
+    [weeklyTeamListRows, playerStatusRound]);
 
   const teamState = teamsByCoach[selectedCoachId] ?? emptyTeamState();
   const coachPool = getCoachPool(selectedCoach);
@@ -1211,21 +945,6 @@ export default function SelectTeamPage() {
       canViewSelectedCoach &&
       Boolean(submittedCoachIds[selectedCoach.id]) &&
       (isAdmin || !isTeamLocked)
-  );
-
-  const getSelectedPlayerStatus = useCallback(
-    (playerName: string): PlayerStatus | null => {
-      if (
-        typeof playerStatusRound !== "number" ||
-        !Number.isFinite(playerStatusRound) ||
-        playerStatusRound < 1
-      ) {
-        return null;
-      }
-
-      return getPlayerStatus(playerName, playerStatusRound, weeklyTeamListRows);
-    },
-    [playerStatusRound, weeklyTeamListRows]
   );
 
   const playerLookup = useMemo(() => {
@@ -1425,12 +1144,7 @@ export default function SelectTeamPage() {
         ? row.current_afl_round
         : null
     );
-    setLatestTeamListRound(
-      typeof row.latest_team_list_round === "number" &&
-        Number.isFinite(row.latest_team_list_round)
-        ? row.latest_team_list_round
-        : null
-    );
+    setTeamListSyncAt(row.team_list_sync_at ?? null);
     setCurrentSuper8Round(
       typeof row.current_super8_round === "number" && Number.isFinite(row.current_super8_round)
         ? row.current_super8_round
@@ -1618,7 +1332,7 @@ export default function SelectTeamPage() {
 
     async function loadWeeklyTeamLists() {
       if (
-        typeof playerStatusRound !== "number" ||
+        !seasonYear || typeof playerStatusRound !== "number" ||
         !Number.isFinite(playerStatusRound) ||
         playerStatusRound < 1
       ) {
@@ -1656,7 +1370,7 @@ export default function SelectTeamPage() {
     return () => {
       isMounted = false;
     };
-  }, [playerStatusRound, seasonYear]);
+  }, [playerStatusRound, seasonYear, teamListSyncAt]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1990,33 +1704,11 @@ export default function SelectTeamPage() {
     return fixtureByClubCode.get(getAflAppTeamCode(playerClub)) ?? "";
   }
 
-  function getSelectedPlayerStatusTooltip(playerName: string): string | undefined {
-    const status = getSelectedPlayerStatus(playerName);
-
-    if (!status) {
-      return undefined;
-    }
-
-    if (status !== "Not Playing") {
-      return status;
-    }
-
-    if (
-      typeof currentAflRound !== "number" ||
-      !Number.isFinite(currentAflRound) ||
-      currentAflRound < 1
-    ) {
-      return status;
-    }
-
-    const playerClub = getPlayerClub(playerName);
-    const isTeamAnnounced = isAflTeamAnnouncedForRound(
-      currentAflRound,
-      weeklyTeamListRows,
-      playerClub
-    );
-
-    return isTeamAnnounced ? "Not playing (team announced)" : "Team not announced yet";
+  function getSelectedPlayerStatus(name: string): PlayerStatus | null {
+    const club = getPlayerClub(name);
+    if (!playerStatusRound || isLoadingWeeklyTeamLists || weeklyTeamListError ||
+        getPlayerFixtureText(club) === "BYE") return null;
+    return availability.status(name, club);
   }
 
   const setCoachDirtyState = useCallback((coachId: number, nextState: SaveIndicatorState) => {
@@ -3505,9 +3197,20 @@ export default function SelectTeamPage() {
                 : weeklyTeamListError
                   ? `AFL team-list statuses unavailable: ${weeklyTeamListError}`
                   : playerStatusRound
-                    ? `AFL Round ${playerStatusRound} statuses loaded for ${weeklyTeamListRows.length} players.`
+                    ? availability.count
+                      ? `AFL Round ${playerStatusRound} · ${availability.count} club${availability.count === 1 ? "" : "s"} announced.`
+                      : `Waiting for ${seasonYear} AFL Round ${playerStatusRound} team lists.`
                     : "AFL team-list round not set yet, so player statuses are hidden."}
             </div>
+            {playerStatusRound && !isLoadingWeeklyTeamLists && !weeklyTeamListError && (
+              <div aria-label="Player availability" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-white/80">
+                {(["Awaiting team", "Playing", "Extended Interchange", "Emergency", "Not Playing"] as const).map(status => (
+                  <span key={status} className="inline-flex items-center gap-1.5">
+                    <PlayerStatusBadge status={status} />{status}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid gap-6 xl:grid-cols-2">
@@ -3558,7 +3261,6 @@ export default function SelectTeamPage() {
                                     </span>
                                     <PlayerStatusBadge
                                       status={getSelectedPlayerStatus(playerName)}
-                                      tooltip={getSelectedPlayerStatusTooltip(playerName)}
                                     />
                                   </div>
                                   <div className="mt-1 text-xs text-white/50">
@@ -3633,7 +3335,6 @@ export default function SelectTeamPage() {
                                     </span>
                                     <PlayerStatusBadge
                                       status={getSelectedPlayerStatus(playerName)}
-                                      tooltip={getSelectedPlayerStatusTooltip(playerName)}
                                     />
                                   </div>
                                   <div className="mt-1 text-xs text-white/50">
@@ -3709,7 +3410,6 @@ export default function SelectTeamPage() {
                                   </span>
                                   <PlayerStatusBadge
                                     status={getSelectedPlayerStatus(player.name)}
-                                    tooltip={getSelectedPlayerStatusTooltip(player.name)}
                                   />
                                 </div>
                                 <div className="mt-1 text-xs text-white/50">{player.club}</div>
@@ -3798,7 +3498,6 @@ export default function SelectTeamPage() {
                             </span>
                             <PlayerStatusBadge
                               status={getSelectedPlayerStatus(playerName)}
-                              tooltip={getSelectedPlayerStatusTooltip(playerName)}
                             />
                           </div>
                           {getPlayerFixtureText(getPlayerClub(playerName)) ? (
@@ -3832,7 +3531,6 @@ export default function SelectTeamPage() {
                             </span>
                             <PlayerStatusBadge
                               status={getSelectedPlayerStatus(playerName)}
-                              tooltip={getSelectedPlayerStatusTooltip(playerName)}
                             />
                           </div>
                           {getPlayerFixtureText(getPlayerClub(playerName)) ? (

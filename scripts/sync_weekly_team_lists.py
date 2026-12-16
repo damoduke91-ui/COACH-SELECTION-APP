@@ -62,7 +62,7 @@ def select_workbook_path(base_dir: Path) -> Path:
     return max(candidates, key=lambda path: path.stat().st_mtime)
 
 
-def read_workbook(path: Path) -> tuple[int, list[dict[str, object]]]:
+def read_workbook(path: Path) -> tuple[int, int, list[dict[str, object]]]:
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
         if "Summary" not in workbook.sheetnames or "Players_Flat" not in workbook.sheetnames:
@@ -74,11 +74,12 @@ def read_workbook(path: Path) -> tuple[int, list[dict[str, object]]]:
             if len(row) >= 2 and clean_text(row[0])
         }
         source_url = summary.get("source_url", "")
-        round_match = re.search(r"CD_R\d{7}(\d{2})(?:\D|$)", source_url, re.IGNORECASE)
+        round_match = re.search(r"CD_R(\d{4})014(\d{2})(?:\D|$)", source_url, re.IGNORECASE)
         if not round_match:
             raise RuntimeError(f"Could not detect the AFL round from source_url: {source_url}")
 
-        round_number = int(round_match.group(1))
+        source_year = int(round_match.group(1))
+        round_number = int(round_match.group(2))
         if not 1 <= round_number <= 24:
             raise RuntimeError(f"Detected AFL round is outside the expected range: {round_number}")
 
@@ -153,7 +154,7 @@ def read_workbook(path: Path) -> tuple[int, list[dict[str, object]]]:
         raise RuntimeError(
             f"Duplicate player names detected in round {round_number}: {', '.join(duplicate_names)}"
         )
-    return round_number, rows
+    return source_year, round_number, rows
 
 
 class SupabaseRest:
@@ -184,14 +185,21 @@ class SupabaseRest:
             body = error.read().decode("utf-8", errors="replace")
             raise RuntimeError(f"Supabase {method} failed: HTTP {error.code}: {body}") from error
 
-    def controlled_season(self, environment: str) -> int:
+    def controlled_season(self, environment: str, source_year: int, round_number: int) -> int:
         settings_query = urllib.parse.urlencode(
-            {"select": "environment,season_year", "environment": f"eq.{environment}"}
+            {"select": "environment,season_year,current_afl_round", "environment": f"eq.{environment}"}
         )
         settings_rows = self.request("app_settings", "GET", settings_query) or []
         if len(settings_rows) != 1:
             raise RuntimeError(f"Expected one app_settings row for {environment}.")
         season_year = int(settings_rows[0]["season_year"])
+
+        current_round = settings_rows[0].get("current_afl_round")
+        if source_year != season_year or current_round != round_number:
+            raise RuntimeError(
+                f"Workbook is AFL {source_year} Round {round_number}. "
+                f"Expected AFL {season_year} Round {current_round}. No changes made."
+            )
 
         season_query = urllib.parse.urlencode(
             {
@@ -231,8 +239,12 @@ class SupabaseRest:
     def delete_id(self, row_id: str) -> None:
         self.request("weekly_team_lists", "DELETE", urllib.parse.urlencode({"id": f"eq.{row_id}"}))
 
-    def patch_settings(self, environment: str, payload: dict[str, object]) -> None:
-        query = urllib.parse.urlencode({"environment": f"eq.{environment}"})
+    def patch_settings(self, environment: str, season_year: int, payload: dict[str, object]) -> None:
+        query = urllib.parse.urlencode({
+            "environment": f"eq.{environment}",
+            "season_year": f"eq.{season_year}",
+            "current_afl_round": f"eq.{payload['team_list_sync_round']}",
+        })
         updated = self.request("app_settings", "PATCH", query, payload, "return=representation") or []
         if len(updated) != 1:
             raise RuntimeError(f"Could not update app_settings for {environment}.")
@@ -250,7 +262,7 @@ def main() -> None:
     base_dir: Path = args.base_dir
     environment: str = args.environment
     workbook_path = select_workbook_path(base_dir)
-    round_number, rows = read_workbook(workbook_path)
+    source_year, round_number, rows = read_workbook(workbook_path)
 
     env = load_env_file(base_dir / ".env")
     supabase_url = env.get("NEXT_PUBLIC_SUPABASE_URL") or env.get("SUPABASE_URL") or os.environ.get("SUPABASE_URL", "")
@@ -259,7 +271,7 @@ def main() -> None:
         raise RuntimeError("Supabase URL or service-role key is missing.")
 
     client = SupabaseRest(supabase_url, service_key)
-    season_year = client.controlled_season(environment)
+    season_year = client.controlled_season(environment, source_year, round_number)
     scoped_rows = [
         {**row, "environment": environment, "season_year": season_year}
         for row in rows
@@ -269,7 +281,7 @@ def main() -> None:
         teams[str(row["afl_team"])].append(row)
 
     client.patch_settings(
-        environment,
+        environment, season_year,
         {
             "team_list_sync_status": "running",
             "team_list_sync_at": datetime.now(timezone.utc).isoformat(),
@@ -304,7 +316,7 @@ def main() -> None:
         print(f"Verified {team}: {len(verified)} rows.")
 
     client.patch_settings(
-        environment,
+        environment, season_year,
         {
             "latest_team_list_round": round_number,
             "team_list_sync_status": "success",
