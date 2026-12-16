@@ -656,7 +656,10 @@ export default function DashboardPage() {
   const [teamRowsByCoachId, setTeamRowsByCoachId] = useState<Record<number, SavedTeamRow>>({});
   const [currentAflRound, setCurrentAflRound] = useState<number | null>(null);
   const [currentSuper8RoundSetting, setCurrentSuper8RoundSetting] = useState<number | null>(null);
-  const [teamListSyncHealth, setTeamListSyncHealth] = useState<AppSettingsRow | null>(null);
+  const [lastTeamSync, setTeamListSyncHealth] = useState<AppSettingsRow | null>(null);
+  const teamListSyncHealth = currentAflRound && lastTeamSync?.team_list_sync_round === currentAflRound &&
+    lastTeamSync.team_list_sync_at && new Date(lastTeamSync.team_list_sync_at).getUTCFullYear() === seasonYear
+    ? lastTeamSync : null;
   const [fixtureRows, setFixtureRows] = useState<FixtureRow[]>([]);
   const [nextFixtureRows, setNextFixtureRows] = useState<FixtureRow[]>([]);
   const [isLoadingFixture, setIsLoadingFixture] = useState(false);
@@ -2465,7 +2468,7 @@ async function handleExportTeamsXlsx() {
                         : "border-amber-400/30 bg-amber-500/15 text-amber-100"
                   }`}
                 >
-                  {teamListSyncHealth?.team_list_sync_status ?? "Not recorded"}
+                  {teamListSyncHealth?.team_list_sync_status ?? "Awaiting team lists"}
                 </span>
               </div>
 
@@ -2473,7 +2476,7 @@ async function handleExportTeamsXlsx() {
                 <div>
                   <dt className="text-xs font-semibold uppercase text-white/45">Team-list round</dt>
                   <dd className="mt-1 text-lg font-bold">
-                    {teamListSyncHealth?.latest_team_list_round ?? "Not set"}
+                    {currentAflRound ?? "Not set"}
                   </dd>
                 </div>
                 <div>
@@ -2498,7 +2501,7 @@ async function handleExportTeamsXlsx() {
 
               <div className="mt-4 text-sm text-white/70">
                 {teamListSyncHealth?.team_list_sync_message ??
-                  "Run the AFL team-list sync once to populate health details."}
+                  `Waiting for ${seasonYear} AFL Round ${currentAflRound ?? "—"} team lists.`}
               </div>
             </section>
 
