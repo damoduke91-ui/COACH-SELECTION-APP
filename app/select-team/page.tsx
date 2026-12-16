@@ -9,6 +9,7 @@ import {
   getPlayersForCoach,
 } from "../../lib/playersByCoach";
 import { APP_ENV, supabase } from "../../lib/supabase";
+import { fixtureLabels, type AflFixtureRow } from "../../lib/fixtureLabels";
 import { useActiveSeason } from "../../lib/activeSeason";
 import { getExactPreviousRound } from "../../lib/teamCarryForward";
 import { sanitiseTeamSelection } from "../../lib/teamSelectionSanitiser";
@@ -125,16 +126,6 @@ type TeamListRow = {
   afl_team: string | null;
   role1: string | null;
   role2: string | null;
-};
-
-type AflFixtureRow = {
-  afl_round: number;
-  home_app_team_code: string;
-  away_app_team_code: string;
-  home_team_name: string;
-  away_team_name: string;
-  utc_start_time: string | null;
-  venue: string | null;
 };
 
 const POSITIONS: PositionKey[] = ["KD", "DEF", "MID", "FOR", "KF", "RUC"];
@@ -905,33 +896,15 @@ function getAflAppTeamCode(value: string | null | undefined): string {
   }
 
   const upper = cleaned.toUpperCase();
+  if (upper === "WB" || upper === "WBD") return "WBU";
+  if (upper === "PA") return "PTA";
+  if (upper === "GC") return "GCS";
 
   if (Object.values(AFL_APP_TEAM_CODES).includes(upper)) {
     return upper;
   }
 
   return AFL_APP_TEAM_CODES[normaliseAflTeamName(cleaned).toLowerCase()] ?? "";
-}
-
-function formatFixtureStartTime(value: string | null): string {
-  if (!value) {
-    return "Time TBC";
-  }
-
-  const parsed = new Date(value);
-
-  if (!Number.isFinite(parsed.getTime())) {
-    return "Time TBC";
-  }
-
-  return new Intl.DateTimeFormat("en-AU", {
-    timeZone: "Australia/Sydney",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(parsed);
 }
 
 function isAflTeamAnnouncedForRound(
@@ -1253,16 +1226,10 @@ export default function SelectTeamPage() {
     return lookup;
   }, [coachPool]);
 
-  const fixtureByClubCode = useMemo(() => {
-    const lookup = new Map<string, AflFixtureRow>();
-
-    for (const fixture of aflFixtureRows) {
-      lookup.set(fixture.home_app_team_code, fixture);
-      lookup.set(fixture.away_app_team_code, fixture);
-    }
-
-    return lookup;
-  }, [aflFixtureRows]);
+  const fixtureByClubCode = useMemo(
+    () => fixtureLabels(aflFixtureRows, seasonYear, currentAflRound),
+    [aflFixtureRows, seasonYear, currentAflRound]
+  );
 
   const resetSessionScopedState = useCallback(() => {
     setLoadedCoachIds({});
@@ -1689,7 +1656,7 @@ export default function SelectTeamPage() {
       const { data, error } = await supabase
         .from("afl_matches")
         .select(
-          "afl_round, home_app_team_code, away_app_team_code, home_team_name, away_team_name, utc_start_time, venue"
+          "season_year, afl_round, status, home_app_team_code, away_app_team_code, home_team_name, away_team_name, utc_start_time, venue"
         )
         .eq("environment", APP_ENV)
         .eq("season_year", seasonYear)
@@ -2002,23 +1969,7 @@ export default function SelectTeamPage() {
   }
 
   function getPlayerFixtureText(playerClub: string): string {
-    const clubCode = getAflAppTeamCode(playerClub);
-    const fixture = fixtureByClubCode.get(clubCode);
-
-    if (!fixture) {
-      return "";
-    }
-
-    const isHomeTeam = fixture.home_app_team_code === clubCode;
-    const opponent = isHomeTeam ? fixture.away_team_name : fixture.home_team_name;
-    const venue = fixture.venue?.trim();
-    const details = [
-      opponent ? `vs ${opponent}` : "",
-      venue || "",
-      formatFixtureStartTime(fixture.utc_start_time),
-    ].filter(Boolean);
-
-    return details.join(" • ");
+    return fixtureByClubCode.get(getAflAppTeamCode(playerClub)) ?? "";
   }
 
   function getSelectedPlayerStatusTooltip(playerName: string): string | undefined {
