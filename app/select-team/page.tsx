@@ -1119,7 +1119,25 @@ export default function SelectTeamPage() {
   const isTeamLocked = effectiveLockoutCause !== "none";
   const lockoutModeText = getEffectiveLockoutText(effectiveLockoutCause);
 
-  const lockoutScheduleSummary = formatScheduleSummary({
+  const firstBounce = seasonYear === 2027;
+  const roundGames = aflFixtureRows.filter(game =>
+    game.season_year === seasonYear && game.afl_round === currentAflRound);
+  const expectedGames = currentAflRound === 13 ? 8 :
+    currentAflRound && currentAflRound >= 11 && currentAflRound <= 15 ? 7 : 9;
+  const openingTime = currentAflRound && currentAflRound <= 24 &&
+    roundGames.length === expectedGames && roundGames.every(game =>
+      game.status && ["SCHEDULED","LIVE","POST_GAME","POSTGAME","CONCLUDED","COMPLETED"].includes(game.status) &&
+      game.utc_start_time && Number.isFinite(Date.parse(game.utc_start_time)))
+    ? roundGames[0].utc_start_time : null;
+  const bounceLabel = (at: string | null) => at
+    ? new Intl.DateTimeFormat("en-AU", {
+        timeZone: DEFAULT_LOCKOUT_TIMEZONE, weekday: "short", day: "numeric",
+        month: "short", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+      }).format(new Date(at))
+    : "Pending confirmed AFL times";
+  const lockoutScheduleSummary = firstBounce
+    ? lockoutScheduleEnabled ? "First bounce • " + bounceLabel(lockoutScheduleAt) : "Schedule OFF"
+    : formatScheduleSummary({
     enabled: lockoutScheduleEnabled,
     lockoutDay: lockoutScheduleDay,
     lockoutTime: lockoutScheduleTime,
@@ -2678,6 +2696,10 @@ export default function SelectTeamPage() {
       return;
     }
 
+    if (firstBounce && scheduledTeamLockoutActive) {
+      setSubmitMessage("Advance the AFL round or disable first-bounce lockout before resetting teams.");
+      return;
+    }
     const confirmed = window.confirm(
       "Reset ALL coach teams?\n\nThis will clear all selections, unlock all teams, and remove all submitted statuses."
     );
@@ -2688,7 +2710,7 @@ export default function SelectTeamPage() {
     setSubmitMessage("Resetting all teams...");
 
     const nowIso = new Date().toISOString();
-    const nextLockoutAt = lockoutScheduleEnabled
+    const nextLockoutAt = firstBounce ? lockoutScheduleAt : lockoutScheduleEnabled
       ? buildLockoutAtIso(lockoutScheduleDay, lockoutScheduleTime, lockoutScheduleTimezone)
       : null;
     const settingsResult = await saveAppSettingsRow({
@@ -2760,7 +2782,7 @@ export default function SelectTeamPage() {
 
     setSubmitMessage(
       lockoutScheduleEnabled
-        ? `All coach teams have been reset and unlocked. The next scheduled lockout is ${formatTimestamp(nextLockoutAt)}.`
+        ? `All coach teams have been reset and unlocked. Next lockout — ${firstBounce ? bounceLabel(nextLockoutAt) : formatTimestamp(nextLockoutAt)}.`
         : "All coach teams have been reset and unlocked."
     );
     setIsSavingTeam(false);
@@ -2822,6 +2844,32 @@ export default function SelectTeamPage() {
     }
 
     setIsTogglingLockout(false);
+  }
+
+  async function toggleFirstBounce() {
+    if (!isAdmin || !firstBounce || !currentAflRound || isSavingLockoutSchedule) return;
+    const enable = !lockoutScheduleEnabled;
+    if (!window.confirm(enable
+      ? "Lock all coaches at the first bounce of each 2027 AFL round? Current round — " + bounceLabel(openingTime)
+      : "Turn off first-bounce lockouts? Teams can edit again unless manual lockout is on.")) return;
+    setIsSavingLockoutSchedule(true);
+    try {
+      const {data, error} = await supabase.from("app_settings")
+        .update({lockout_enabled: enable, lockout_at: null, updated_at: new Date().toISOString()})
+        .eq("environment", APP_ENV).eq("season_year", 2027)
+        .eq("current_afl_round", currentAflRound)
+        .select("*").single();
+      if (error || !data) throw Error("Refresh the page and check the active round.");
+      const saved = normaliseAppSettingsRow(data);
+      applyAppSettings(saved);
+      setLockoutClockTick(Date.now());
+      setSubmitMessage(enable ? "First-bounce lockout enabled. " + bounceLabel(saved.lockout_at ?? null)
+        : "First-bounce lockout disabled.");
+    } catch {
+      setSubmitMessage("Could not verify the lockout change. Refresh and check the active round.");
+    } finally {
+      setIsSavingLockoutSchedule(false);
+    }
   }
 
   async function handleSaveLockoutSchedule() {
@@ -3181,6 +3229,17 @@ export default function SelectTeamPage() {
             </div>
 
             <div className="mt-6 rounded-xl border border-white/10 bg-black/20 p-4">
+              {firstBounce ? <>
+                <h3 className="mb-2 text-lg font-semibold">First-bounce lockout</h3>
+                <p>All coaches lock together at the first scheduled AFL game each round.</p>
+                <p className="my-2 text-sm text-white/80">AFL Round {currentAflRound ?? "—"} · {bounceLabel(lockoutScheduleEnabled ? lockoutScheduleAt : openingTime)}</p>
+                <p className="text-sm text-white/70">The deadline follows the fixture until teams lock. Provisional times do not trigger a lockout. Manual lockout remains separate.</p>
+                <button type="button" onClick={() => void toggleFirstBounce()}
+                  disabled={isSavingLockoutSchedule || !currentAflRound}
+                  className="mt-4 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-sm font-semibold text-violet-200 disabled:opacity-40">
+                  {isSavingLockoutSchedule ? "Saving…" : lockoutScheduleEnabled ? "Disable first-bounce lockout" : "Enable first-bounce lockout"}
+                </button>
+              </> : <>
               <div className="mb-3 text-lg font-semibold">Scheduled Lockout</div>
               <p className="mb-4 text-sm text-white/70">
                 Save the weekly lockout schedule for this environment. When the scheduled lockout becomes active, a one-time round snapshot will be created automatically.
@@ -3252,6 +3311,7 @@ export default function SelectTeamPage() {
                   Scheduled lockout currently: {scheduledTeamLockoutActive ? "ACTIVE" : "INACTIVE"}
                 </div>
               </div>
+              </>}
             </div>
           </section>
         ) : null}
