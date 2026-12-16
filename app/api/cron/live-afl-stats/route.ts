@@ -1,3 +1,4 @@
+import { fullFixtureCheck, refreshScheduledGames } from "../../../../lib/aflScheduleRefresh";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -156,6 +157,7 @@ async function refreshMatchStatuses(params: {
   seasonYear: number;
   round: number | null;
   refreshedAt: string;
+  includeUpcoming: boolean;
 }): Promise<MatchStatusRefreshResult> {
   const { supabase, environment, seasonYear, round, refreshedAt } = params;
 
@@ -173,7 +175,9 @@ async function refreshMatchStatuses(params: {
     const url = new URL(AFL_MATCHES_URL);
     url.searchParams.set("competitionId", process.env.AFL_COMPETITION_ID ?? "1");
     url.searchParams.set("compSeasonId", resolveAflSeasonId(seasonYear, process.env.AFL_COMP_SEASON_ID));
-    url.searchParams.set("roundNumber", String(round));
+    const full = params.includeUpcoming && round <= 24 && fullFixtureCheck(seasonYear, refreshedAt);
+    if (full) url.searchParams.set("pageSize", "300");
+    else url.searchParams.set("roundNumber", String(round));
 
     const response = await fetch(url, {
       headers: {
@@ -193,6 +197,7 @@ async function refreshMatchStatuses(params: {
 
     for (const rawMatch of rawMatches) {
       const match = asObject(rawMatch);
+      if (full && asObject(match.round).roundNumber !== round) continue;
       const aflMatchId = toNumber(match.id ?? match.matchId);
       const status = firstText(match.status, match.matchStatus);
 
@@ -200,6 +205,9 @@ async function refreshMatchStatuses(params: {
         skippedMatches += 1;
         continue;
       }
+
+      // Set scheduled status together with its verified time, never on its own.
+      if (seasonYear === 2027 && (status === "SCHEDULED" || status === "PLACEHOLDER")) continue;
 
       const { error } = await supabase
         .from("afl_matches")
@@ -209,6 +217,7 @@ async function refreshMatchStatuses(params: {
         })
         .eq("environment", environment)
         .eq("season_year", seasonYear)
+        .eq("afl_round", round)
         .eq("afl_match_id", aflMatchId);
 
       if (error) {
@@ -216,6 +225,10 @@ async function refreshMatchStatuses(params: {
       }
 
       updatedMatches += 1;
+    }
+
+    if (seasonYear === 2027) {
+      updatedMatches += await refreshScheduledGames(supabase, environment, seasonYear, round, rawMatches, refreshedAt, full);
     }
 
     return {
@@ -239,6 +252,7 @@ async function refreshMatchStatuses(params: {
 function isInPollingWindow(match: CronMatchRow, nowMs: number): boolean {
   const status = (match.status ?? "").toUpperCase();
 
+  if (status === "PLACEHOLDER") return false;
   if (status === "LIVE") return true;
   if (FINAL_AFL_MATCH_STATUSES.has(status)) return true;
 
@@ -507,6 +521,7 @@ export async function GET(request: NextRequest) {
       seasonYear,
       round: targetRound,
       refreshedAt: importedAt,
+      includeUpcoming: !roundParam && seasonStatus === "active",
     });
 
     let query = supabase
