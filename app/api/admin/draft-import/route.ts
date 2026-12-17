@@ -1,3 +1,5 @@
+import { readSheet, type SavedList } from "../../../../lib/playerListImport";
+import { compareList } from "../../../../lib/draftReadiness";
 import { supabaseAdmin as db, APP_ENV } from "../../../../lib/supabaseAdmin";
 import { review } from "../../../../lib/draftImport";
 
@@ -58,7 +60,33 @@ async function handle(req:Request) {
       coaches.some(c=>!c.team_name?.trim() || !c.coach_name?.trim() || !Number.isInteger(c.coach_id) || c.coach_id<1))
       blockers.push("Check that eight distinct coaches and teams are configured.");
     for(const team of registrations) if(team) blockers.push("Unable to verify coach registration for "+team+".");
-    if (req.method==="GET") return Response.json({ year, coaches, existing:existing.data, blockers,
+    const stored = await db.from("season_player_lists").select("players,source,revision,imported_at")
+      .eq("environment",env).eq("season_year",year).order("revision",{ascending:false}).limit(1).maybeSingle();
+    if(stored.error && !(env==="preview" && stored.error.code==="PGRST205"))
+      return fail("Could not verify the saved playing list. Try again before importing.",503);
+    const savedList = stored.data as SavedList | null;
+    const listEnabled = year===2027 && env==="production" && process.env.VERCEL_ENV==="production" &&
+      !existing.data && !existing.error && !season.error && season.data.status==="active" &&
+      activity.every(row=>!row.error && !row.data?.length);
+    if (req.method==="POST" && new URL(req.url).searchParams.get("action")==="players") {
+      if(!listEnabled) return fail("Player list changes are closed for this season.",409);
+      const input=await req.json();
+      if(input.confirm!=="SAVE 2027" || input.year!==year || !Array.isArray(input.grid) ||
+        typeof input.source!=="string" || !input.source.trim() || input.source.length>255 ||
+        typeof input.sheet!=="string" || input.revision!==(savedList?.revision??0))
+        return fail("Refresh the list and check your confirmation.",409);
+      let parsed;
+      try { parsed=readSheet(input.grid,input.sheet,input.source); }
+      catch { return fail("The workbook did not pass player list validation."); }
+      if(parsed.year!==year) return fail("Practice files cannot be saved.");
+      const {error}=await db.from("season_player_lists").insert({
+        environment:env,season_year:year,players:parsed.players,source:input.source,
+        revision:input.revision+1,imported_by:user.id
+      });
+      if(error) return fail("Could not save. Reload to check for a newer list or completed draft.",409);
+      return Response.json({saved:true},{headers});
+    }
+    if (req.method==="GET") return Response.json({ year, coaches, existing:existing.data,savedList,listEnabled, blockers,
       registered:registrations.filter(t=>t===null).length,
       enabled:!blockers.length && !existing.error && year===2027 && env==="production" && process.env.VERCEL_ENV==="production" },{headers});
     if (blockers.length || existing.error || existing.data || env!=="production" || process.env.VERCEL_ENV!=="production" || year!==2027)
@@ -69,7 +97,14 @@ async function handle(req:Request) {
       return fail("Check the season, source and confirmation. Practice drafts cannot be saved.");
     const {pools,problems} = review(body.rows,accounts.data,body.mapping);
     if (problems.length) return fail(problems[0]);
+    if((body.listRevision??null)!==(savedList?.revision??null))
+      return fail("The saved playing list changed. Reload and review the draft.",409);
+    if(savedList){
+      const differences=compareList(body.rows,savedList.players);
+      if(differences.length) return fail(differences[0]);
+    }
     const saved = await db.from("season_draft_rosters").insert({environment:env,season_year:year,pools,picks:body.rows,
+      player_list_revision:savedList?.revision??null,
       mapping:body.mapping,source:body.source,imported_by:user.id});
     if (saved.error) return fail("Import blocked. Check for an existing draft, selections or results before trying again.",409);
     return Response.json({saved:true},{headers});

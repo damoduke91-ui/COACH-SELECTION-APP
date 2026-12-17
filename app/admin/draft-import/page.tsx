@@ -1,6 +1,7 @@
 "use client";
 import { COACH_PLAYER_POOLS } from "../../../lib/playersByCoach";
 import { parseList, compareList, type ListedPlayer } from "../../../lib/draftReadiness";
+import type { SavedList } from "../../../lib/playerListImport";
 import Link from "next/link";
 import { useEffect,useState } from "react";
 import { supabase } from "../../../lib/supabase";
@@ -16,7 +17,7 @@ async function api(query="",body?:object) {
 }
 
 export default function DraftImport() {
-  const [config,setConfig]=useState<{year:number; registered:number; blockers:string[]; coaches:Coach[]; enabled:boolean; existing:{source:string}|null}>();
+  const [config,setConfig]=useState<{year:number; savedList?:SavedList|null; registered:number; blockers:string[]; coaches:Coach[]; enabled:boolean; existing:{source:string}|null}>();
   const [room,setRoom]=useState("");
   const [rows,setRows]=useState<PickRow[]>([]);
   const [mapping,setMapping]=useState<Record<number,number>>({});
@@ -24,7 +25,8 @@ export default function DraftImport() {
   const [confirmation,confirm]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const [list,setList]=useState<ListedPlayer[]>([]);
+  const [localList,setList]=useState<ListedPlayer[]>([]);
+  const list=config?.savedList?.players??localList;
   const [listName,setListName]=useState("");
   const [listError,setListError]=useState("");
   async function checkList(file:File) {
@@ -77,7 +79,7 @@ export default function DraftImport() {
   async function save(){
     setBusy(true);setError("");
     try{
-      await api("",{source,year:config?.year,rows,mapping,confirm:confirmation});
+      await api("",{source,year:config?.year,rows,mapping,confirm:confirmation,listRevision:config?.savedList?.revision??null});
       window.location.replace("/admin/draft-import");
     }catch(e){setError(e instanceof Error?e.message:"Check the import status.");setBusy(false);}
   }
@@ -111,12 +113,13 @@ export default function DraftImport() {
           ].map(([title,value])=><div key={title} className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-neutral-300">{title}</dt><dd>{value}</dd></div>)}
         </dl>
         {config.blockers.map((b,i)=><p role="alert" key={i} className="text-amber-200">{b}</p>)}
-        <fieldset disabled={busy} className="space-y-2">
+        <Link className="block text-sky-200 underline" href="/admin/player-list">Manage AFL playing list</Link>
+        {config.savedList ? <p>Checking against {config.savedList.source} · revision {config.savedList.revision}</p> : <fieldset disabled={busy} className="space-y-2">
           <label className="block">Compare AFL playing list <input className={field} type="file" accept=".xlsx" onChange={e=>{const f=e.target.files?.[0];if(f)void checkList(f);e.target.value="";}}/></label>
           <p className="text-sm text-neutral-300">Optional Excel check in this browser only. Use the first sheet with Player No, Player Name, Club and Pos. Include Year to verify the season. Undrafted players are allowed.</p>
           {listName && <button type="button" className="text-sky-200 underline" onClick={()=>{setList([]);setListError("");setListName("");confirm("");}}>Clear {listName}</button>}
           {listError && <p role="alert" className="text-amber-200">{listError}</p>}
-        </fieldset>
+        </fieldset>}
         {problems.length>0 && <ul role="alert" className="max-h-52 overflow-auto text-amber-200">{problems.map(p=><li key={p}>{p}</li>)}</ul>}
       </section>
       <p>Enter the completed draft room ID or upload its Excel export. Previewing won’t change any teams.</p>
