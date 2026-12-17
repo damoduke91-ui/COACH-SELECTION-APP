@@ -30,6 +30,7 @@ type AppSettingsRow = {
 };
 
 type FixtureRow = {
+  season_year: number;
   id: number;
   environment: "production" | "preview";
   competition_round: number;
@@ -90,7 +91,7 @@ function sortFixtureRows(rows: FixtureRow[]): FixtureRow[] {
       return a.matchup_index - b.matchup_index;
     }
 
-    return a.coach_id - b.coach_id;
+    return a.season_year===2027 ? a.id-b.id : a.coach_id-b.coach_id;
   });
 }
 
@@ -252,7 +253,7 @@ export default function FixturePage() {
     const { data, error } = await supabase
       .from("season_fixture")
       .select(
-        "id, environment, competition_round, afl_round, matchup_index, coach_id, coach_name, opponent_coach_id, opponent_coach_name"
+        "id, environment, season_year, competition_round, afl_round, matchup_index, coach_id, coach_name, opponent_coach_id, opponent_coach_name"
       )
       .eq("environment", APP_ENV)
       .eq("season_year", seasonYear)
