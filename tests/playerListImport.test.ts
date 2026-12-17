@@ -32,3 +32,9 @@ test("renumbering is separate from new and missing names",()=>{
   for(const category of ["Club changes","Position changes","Number changes","New names","Missing from list"])
     assert.equal(changes[category].length,1);
 });
+
+test("renaming a 2026 workbook cannot promote its contents to the live season",()=>{
+  const grid=[["Super 8 Player Positions 2026"],header,...data];
+  assert.equal(readSheet(grid,"Player List","2027 players.xlsx").year,2026);
+  assert.throws(()=>readSheet(grid,"2027 Player List","2027 players.xlsx"),/season/);
+});
