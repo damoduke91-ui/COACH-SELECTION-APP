@@ -7,6 +7,8 @@ import { useEffect,useState } from "react";
 import { supabase } from "../../../lib/supabase";
 import { parsePicks,review,type PickRow,type Coach } from "../../../lib/draftImport";
 
+import { generateFixture,type Fixture } from "../../../lib/draftFixture";
+
 async function api(query="",body?:object) {
   const {data}=await supabase.auth.getSession();
   if (!data.session) throw Error("Sign in as an admin.");
@@ -17,7 +19,7 @@ async function api(query="",body?:object) {
 }
 
 export default function DraftImport() {
-  const [config,setConfig]=useState<{year:number; savedList?:SavedList|null; registered:number; blockers:string[]; coaches:Coach[]; enabled:boolean; existing:{source:string}|null}>();
+  const [config,setConfig]=useState<{year:number; savedList?:SavedList|null; registered:number; blockers:string[]; coaches:Coach[]; enabled:boolean; fixture?:Fixture|null; fixtureCount:number; existing:{source:string;imported_at:string}|null}>();
   const [room,setRoom]=useState("");
   const [rows,setRows]=useState<PickRow[]>([]);
   const [mapping,setMapping]=useState<Record<number,number>>({});
@@ -42,6 +44,7 @@ export default function DraftImport() {
   }
   useEffect(()=>{void api().then(r=>r.json()).then(setConfig).catch(e=>setError(e.message));},[]);
   const coaches=config?.coaches??[];
+  const previewFixture=config?.year===2027 ? generateFixture(rows,coaches,mapping) : null;
   const squadIssues=rows.length ? review(rows,coaches,mapping).problems : [];
   const differences=list.length ? compareList(rows,list) : [];
   const problems=[...squadIssues,...differences];
@@ -90,7 +93,16 @@ export default function DraftImport() {
     <h1 className="text-3xl font-bold">{config?.year} Draft import</h1>
     {error && <p role="alert" className="text-red-200">{error}</p>}
     {!config ? !error && <p>Checking access…</p> : config.existing ?
-      <p role="status">Squads imported from {config.existing.source}. Coaches can refresh Team Selection to see their squads.</p> : <>
+      <><p role="status">Squads imported from {config.existing.source}. Coaches can refresh Team Selection to see their squads.</p>
+      {config.year===2027 && (config.fixtureCount ?
+        <Link className="underline" href="/fixture">{config.fixtureCount===112?"View published fixture":"Existing fixture data needs review"}</Link> :
+        <>
+          {config.blockers.map(b=><p role="alert" key={b}>{b}</p>)}
+          {config.fixture ? <FixturePreview fixture={config.fixture} publish={config.enabled ? async confirmation=>{
+            await api("?action=fixture",{confirm:confirmation,revision:config.existing?.imported_at,preview:JSON.stringify(config.fixture)});
+            window.location.reload();
+          }:undefined}/> : <p>Check the saved draft before generating a fixture.</p>}
+        </>)}</> : <>
       <section aria-label="Draft night readiness" className="space-y-3 rounded-2xl border border-white/15 bg-neutral-900 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-bold">Draft night readiness</h2>
@@ -142,6 +154,7 @@ export default function DraftImport() {
                 {squad.map((p,i)=><div key={i} className="border-t border-white/10 py-2">#{p.pick} · {p.name} · {p.club} · {p.pos}</div>)}</details>
             </section>;
           })}
+          {previewFixture && <FixturePreview fixture={previewFixture}/>}
           {problems.length || config.blockers.length || listError ? <p>Resolve the issues in Draft night readiness before saving.</p> :
             !config.enabled || practice ? <p>Preview only. Saving is disabled for this source or season.</p> :
             <div className="space-y-3"><p>All eight squads passed squad checks. {!list.length && "The AFL playing list has not been checked."} Confirm this is the final 2027 draft. This import can only be saved once.</p>
@@ -152,4 +165,44 @@ export default function DraftImport() {
       </fieldset>{busy && <p role="status">Processing draft…</p>}
     </>}
   </main>;
+}
+
+function FixturePreview({fixture,publish}:{fixture:Fixture;publish?:(confirmation:string)=>Promise<void>}) {
+  const [open,setOpen]=useState(false);
+  const [confirmation,setConfirmation]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  return <section className="rounded-xl border border-neutral-700 p-4 space-y-3">
+    <h2 className="font-bold text-lg">2027 Super 8 fixture</h2>
+    <p>14 rounds / 56 games. Every team plays seven home and seven away.</p>
+    <button type="button" aria-expanded={open} className="underline text-sky-200" onClick={()=>setOpen(!open)}>
+      {open?"Hide fixture":"Review draft order and fixture"}
+    </button>
+    {open && <>
+      <h3 className="font-semibold">Draft order</h3>
+      <ol className="grid sm:grid-cols-2 gap-1">{fixture.order.map((team,i)=>
+        <li key={team.coach_id}>{i+1}. {team.team_name} ({team.coach_name})</li>)}</ol>
+      <p>AFL Round 1 is observation week. We break for AFL Rounds 11 to 15. Finals depend on ladder positions in AFL Rounds 21 to 24.</p>
+      <div className="grid gap-3 sm:grid-cols-2">{fixture.rounds.map(r=>
+        <table key={r.round} className="text-sm table-fixed w-full text-left">
+          <caption className="text-left bg-neutral-800 p-2 font-semibold">Round {r.round} / AFL Round {r.afl}</caption>
+          <thead><tr><th>Home</th><th>Away</th></tr></thead>
+          <tbody>{r.games.map(g=><tr className="border-t border-neutral-800" key={g.home.coach_id}>
+            <td className="py-1 pr-2">{g.home.team_name}</td><td>{g.away.team_name}</td>
+          </tr>)}</tbody>
+        </table>)}</div>
+      {publish ? <fieldset disabled={busy} className="space-y-3">
+        <label>Type PUBLISH 2027 to make all 56 games visible to coaches.
+          <input className="block border rounded p-2 mt-2" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/>
+        </label>
+        <button type="button" className="rounded bg-white text-black p-2 disabled:opacity-40"
+          disabled={confirmation!=="PUBLISH 2027"} onClick={async()=>{
+            setBusy(true);
+            try { await publish(confirmation); }
+            catch(e){ setError(e instanceof Error?e.message:"Refresh to check the fixture."); setBusy(false); }
+          }}>Publish fixture</button>
+        {error && <p role="alert">{error}</p>}
+      </fieldset> : <p>This preview does not publish any games.</p>}
+    </>}
+  </section>;
 }

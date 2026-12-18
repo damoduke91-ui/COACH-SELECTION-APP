@@ -1,3 +1,4 @@
+import { generateFixture, fixtureRows } from "../../../../lib/draftFixture";
 import { readSheet, type SavedList } from "../../../../lib/playerListImport";
 import { compareList } from "../../../../lib/draftReadiness";
 import { supabaseAdmin as db, APP_ENV } from "../../../../lib/supabaseAdmin";
@@ -37,7 +38,7 @@ async function handle(req:Request) {
         return new Response(res.body,{headers:{...headers,"Content-Type":"application/octet-stream"}});
       } catch { return fail("Draft site unavailable. Upload the Excel export or try again later.",502); }
     }
-    const existing = await db.from("season_draft_rosters").select("imported_at,source").eq("environment",env).eq("season_year",year).maybeSingle();
+    const existing = await db.from("season_draft_rosters").select("imported_at,source,picks,mapping").eq("environment",env).eq("season_year",year).maybeSingle();
     const coaches = accounts.data.map(({coach_id,coach_name,team_name})=>({coach_id,coach_name,team_name}));
     const [season, activity, registrations] = await Promise.all([
       db.from("competition_seasons").select("status").eq("environment",env).eq("season_year",year).single(),
@@ -86,7 +87,32 @@ async function handle(req:Request) {
       if(error) return fail("Could not save. Reload to check for a newer list or completed draft.",409);
       return Response.json({saved:true},{headers});
     }
-    if (req.method==="GET") return Response.json({ year, coaches, existing:existing.data,savedList,listEnabled, blockers,
+    const draft=existing.data;
+    const summary=draft ? {source:draft.source, imported_at:draft.imported_at} : null;
+    const publish=req.method==="POST" && new URL(req.url).searchParams.get("action")==="fixture";
+    let fixture=null;
+    let fixtureCount=0;
+    if(year===2027 && draft && (publish || req.method==="GET")){
+      const check=await db.from("season_fixture").select("id",{count:"exact",head:true})
+        .eq("environment",env).eq("season_year",year);
+      if(check.error || check.count===null) blockers.push("Unable to verify the fixture. Refresh to retry.");
+      fixtureCount=check.count??0;
+      if(!fixtureCount && draft.source && !/dummy|simulat|practice|test.room|2026/i.test(draft.source) &&
+         !review(draft.picks,coaches,draft.mapping).problems.length)
+        fixture=generateFixture(draft.picks,coaches,draft.mapping);
+    }
+    if(publish){
+      if(!fixture || blockers.length || env!=="production" || process.env.VERCEL_ENV!=="production")
+        return fail("Fixture unavailable or already published. Refresh to check.",409);
+      const input=await req.json();
+      if(input.confirm!=="PUBLISH 2027" || input.revision!==summary?.imported_at ||
+         input.preview!==JSON.stringify(fixture))
+        return fail("Refresh and review the current draft order before publishing.",409);
+      const {error}=await db.from("season_fixture").insert(fixtureRows(fixture,env));
+      if(error) return fail("Could not publish. Refresh to check the fixture.",409);
+      return Response.json({saved:true},{headers});
+    }
+    if (req.method==="GET") return Response.json({ year, coaches, existing:summary,fixture,fixtureCount,savedList,listEnabled, blockers,
       registered:registrations.filter(t=>t===null).length,
       enabled:!blockers.length && !existing.error && year===2027 && env==="production" && process.env.VERCEL_ENV==="production" },{headers});
     if (blockers.length || existing.error || existing.data || env!=="production" || process.env.VERCEL_ENV!=="production" || year!==2027)

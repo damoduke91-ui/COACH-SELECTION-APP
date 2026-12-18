@@ -1,3 +1,5 @@
+import {generateFixture} from "../../lib/draftFixture";
+import {parsePicks} from "../../lib/draftImport";
 import {test,expect} from "@playwright/test";
 import * as x from "xlsx";
 import {COACH_PLAYER_POOLS} from "../../lib/playersByCoach";
@@ -14,16 +16,21 @@ test("preview room and Excel fallback without writing any real squads",async({pa
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
   await page.addInitScript(key=>localStorage.setItem(key,JSON.stringify({user:{id:"admin"},access_token:"mock",refresh_token:"mock",expires_at:Date.now()/1000+3600})), "sb-"+new URL(url).hostname.split(".")[0]+"-auth-token");
   await page.route(url+"/**",r=>r.fulfill({json:new URL(r.request().url()).pathname.endsWith("app_settings")?{season_year:2027}:null}));
+  const fixture=generateFixture(parsePicks(rows),coaches,Object.fromEntries(coaches.map(c=>[c.coach_id+10,c.coach_id])));
   let saves=0;
   await page.route("**/api/admin/draft-import*",async r=>{
     if(r.request().method()==="POST"){saves++;await r.fulfill({json:{saved:true}});return;}
     if(r.request().url().includes("?room=")){await r.fulfill({body:buffer});return;}
-    await r.fulfill({json:{coaches,registered:8,blockers:[],year:2027,enabled:true,existing:saves?{source:"final.xlsx"}:null}});
+    await r.fulfill({json:{coaches,registered:8,blockers:[],year:2027,enabled:true,fixture,fixtureCount:saves===2?112:0,existing:saves?{source:"final.xlsx",imported_at:"revision"}:null}});
   });
   await page.goto("/admin/draft-import");
   await page.getByText("Try a 2026 practice draft").click();
   await expect(page.getByText("2026 practice draft · 368 picks")).toBeVisible();
   await expect(page.getByText(/Preview only/)).toBeVisible();
+  await page.getByText("Review draft order and fixture").click();
+  await expect(page.locator("tbody tr")).toHaveCount(56);
+  await expect(page.getByText("Round 10 / AFL Round 16")).toBeVisible();
+  await expect(page.getByText("Publish fixture")).toHaveCount(0);
   await page.getByLabel("Draft room ID").fill("DUMMY1");
   await page.getByText("Preview room").click();
   await expect(page.getByText(/Preview only/)).toBeVisible();
@@ -43,4 +50,11 @@ test("preview room and Excel fallback without writing any real squads",async({pa
   await save.click();
   await expect(page.getByText(/Squads imported/)).toBeVisible();
   expect(saves).toBe(1);
+  await page.getByText("Review draft order and fixture").click();
+  const publish=page.getByText("Publish fixture",{exact:true});
+  await expect(publish).toBeDisabled();
+  await page.getByLabel("Type PUBLISH 2027").fill("PUBLISH 2027");
+  await publish.click();
+  await expect(page.getByText("View published fixture")).toBeVisible();
+  expect(saves).toBe(2);
 });

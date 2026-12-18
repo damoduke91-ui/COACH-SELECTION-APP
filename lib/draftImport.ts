@@ -23,6 +23,7 @@ export function review(rows: PickRow[], coaches: Coach[], mapping: Record<number
   const pools: Pools = {};
   const picks = new Set<number>(), numbers = new Set<number>(), names = new Set<string>();
   const labels = new Map<number,string>();
+  if (new Set(rows.filter(r=>r.pick>=1 && r.pick<=8).map(r=>r.coach)).size!==8) problems.add("Picks 1 to 8 must include every coach once.");
   if (rows.length !== 368) problems.add("Expected 368 picks. Found " + rows.length + ".");
   if (coaches.length !== 8 || new Set(coaches.map(c=>c.coach_id)).size !== 8) problems.add("Expected eight distinct coach accounts.");
   for (const c of coaches) pools[c.coach_id] = { KD:[], DEF:[], MID:[], FOR:[], KF:[], RUC:[] };
