@@ -1,3 +1,4 @@
+import { roundOne, type Snapshot } from "../../../../lib/roundOne";
 import { generateFixture, fixtureRows } from "../../../../lib/draftFixture";
 import { readSheet, type SavedList } from "../../../../lib/playerListImport";
 import { compareList } from "../../../../lib/draftReadiness";
@@ -23,7 +24,7 @@ async function handle(req:Request) {
     }
     if (!admin.data || admin.error) return fail("Admin access required.",403);
     const [settings,accounts] = await Promise.all([
-      db.from("app_settings").select("season_year").eq("environment",env).single(),
+      db.from("app_settings").select("season_year,current_afl_round,current_super8_round,lockout_enabled,lockout_at,team_lockout").eq("environment",env).single(),
       db.from("profiles").select("id,coach_id,coach_name,team_name").eq("role","coach").eq("environment",accountEnv).order("coach_id")
     ]);
     const year = settings.data?.season_year;
@@ -38,7 +39,7 @@ async function handle(req:Request) {
         return new Response(res.body,{headers:{...headers,"Content-Type":"application/octet-stream"}});
       } catch { return fail("Draft site unavailable. Upload the Excel export or try again later.",502); }
     }
-    const existing = await db.from("season_draft_rosters").select("imported_at,source,picks,mapping").eq("environment",env).eq("season_year",year).maybeSingle();
+    const existing = await db.from("season_draft_rosters").select("imported_at,source,picks,mapping,pools").eq("environment",env).eq("season_year",year).maybeSingle();
     const coaches = accounts.data.map(({coach_id,coach_name,team_name})=>({coach_id,coach_name,team_name}));
     const [season, activity, registrations] = await Promise.all([
       db.from("competition_seasons").select("status").eq("environment",env).eq("season_year",year).single(),
@@ -66,6 +67,26 @@ async function handle(req:Request) {
     if(stored.error && !(env==="preview" && stored.error.code==="PGRST205"))
       return fail("Could not verify the saved playing list. Try again before importing.",503);
     const savedList = stored.data as SavedList | null;
+    if(req.method==="GET" && new URL(req.url).searchParams.get("action")==="round-one"){
+      if(year!==2027) return fail("Round 1 readiness requires the 2027 season.",409);
+      if(existing.error || season.error || stored.error) return fail("Unable to verify season records. Refresh to retry.",503);
+      const scoped=(table:string,columns:string)=>db.from(table).select(columns)
+        .eq("environment",env).eq("season_year",2027);
+      const [fixtures,games,teams,stats]=await Promise.all([
+        scoped("season_fixture","environment,season_year,competition_round,afl_round,matchup_index,coach_id,coach_name,opponent_coach_id,opponent_coach_name")
+          .order("competition_round").order("matchup_index").order("id"),
+        scoped("afl_matches","afl_round,afl_match_id,home_app_team_code,away_app_team_code,utc_start_time,status"),
+        scoped("weekly_team_lists","round,player_name,afl_team,role1,role2").eq("round",2),
+        scoped("afl_player_round_stats","afl_team_code,player_name,af").eq("afl_round",1)
+      ]);
+      if(!fixtures.data || !games.data || !teams.data || !stats.data || !settings.data)
+        return fail("Could not load all Round 1 checks. Refresh to retry.",503);
+      return Response.json(roundOne({env,active:season.data?.status==="active",coaches,registrations,
+        list:savedList,draft:existing.data,settings:settings.data,
+        fixtures:fixtures.data as unknown as Snapshot["fixtures"],games:games.data as unknown as Snapshot["games"],
+        teams:teams.data as unknown as Snapshot["teams"],stats:stats.data as unknown as Snapshot["stats"]
+      }),{headers});
+    }
     const listEnabled = year===2027 && env==="production" && process.env.VERCEL_ENV==="production" &&
       !existing.data && !existing.error && !season.error && season.data.status==="active" &&
       activity.every(row=>!row.error && !row.data?.length);

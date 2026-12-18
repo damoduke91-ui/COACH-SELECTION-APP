@@ -2116,6 +2116,7 @@ async function handleExportTeamsXlsx() {
                 <Link href="/admin/coach-reset" className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold">Reset coach password</Link>
               )}
               {loginSession.role === "admin" && <Link href="/admin/player-list" className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold">Player list</Link>}
+              {loginSession.role === "admin" && <Link href="/admin/round-one" className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold">Round 1 readiness</Link>}
               {loginSession.role === "admin" && <Link href="/admin/draft-import" className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold">Import draft</Link>}
               <Link href="/change-password"
                 className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">

@@ -224,6 +224,7 @@ export function availabilityForRound(rows: TeamListRow[], round: number | null) 
   }
   return {
     count: announced.size,
+    hasClub: (code:string) => announced.has(getAflAppTeamCode(code)),
     status(name: string, team: string): PlayerStatus {
       const club = getAflAppTeamCode(team);
       if (!announced.has(club)) return "Awaiting team";
