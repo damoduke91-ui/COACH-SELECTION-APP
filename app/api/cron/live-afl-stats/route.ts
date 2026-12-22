@@ -1,8 +1,10 @@
+import { compareSnapshot, dueCorrections, identity } from "../../../../lib/statCorrections";
 import { fullFixtureCheck, refreshScheduledGames } from "../../../../lib/aflScheduleRefresh";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import {
   AflMatchRow,
+  type AflPlayerRoundStatUpsertRow,
   FINAL_AFL_MATCH_STATUSES,
   fetchAflPlayerStats,
   fetchAflToken,
@@ -10,7 +12,7 @@ import {
   loadAflPlayerNameAliases,
   mapAflPlayerStats,
 } from "../../../../lib/aflLiveStats";
-import { finaliseSuper8RoundFromLiveStats } from "../../../../lib/super8LiveFinalisation";
+import { calculateRoundResults, finaliseSuper8RoundFromLiveStats } from "../../../../lib/super8LiveFinalisation";
 import { requireSeasonYear } from "../../../../lib/season";
 
 import { isLiveStatsAuthorized, resolveAflSeasonId, assertAflFixtureSeason, AflSeasonConfigurationError } from "../../../../lib/liveStatsGuards";
@@ -21,6 +23,7 @@ type AdminSupabaseClient = SupabaseClient;
 type CronMatchRow = AflMatchRow & {
   utc_start_time: string | null;
   final_imported_at: string | null;
+  last_polled_at: string | null;
 };
 
 type MatchImportResult = {
@@ -265,6 +268,41 @@ function isInPollingWindow(match: CronMatchRow, nowMs: number): boolean {
   return nowMs >= startMs - BEFORE_START_WINDOW_MS && nowMs <= startMs + AFTER_START_WINDOW_MS;
 }
 
+async function correctMatch(db:AdminSupabaseClient,match:CronMatchRow,at:string,rows:AflPlayerRoundStatUpsertRow[],codes:string[]){
+  const scoped=<T extends string>(table:string,columns:T)=>db.from(table).select(columns)
+    .eq("environment",match.environment).eq("season_year",2027).eq("afl_round",match.afl_round);
+  const [stats,scores,state]=await Promise.all([
+    scoped("afl_player_round_stats","*"),
+    scoped("super8_match_results","score_source"),
+    scoped("afl_round_finalisation","csv_imported_at,active_source,live_finalised_at").maybeSingle()
+  ]);
+  if(stats.error || scores.error || state.error) throw Error("Unable to verify correction sources.");
+  const old=stats.data as unknown as (AflPlayerRoundStatUpsertRow & {id:number;updated_at:string;score_source:string})[];
+  const saved=old.filter(r=>codes.includes(r.afl_team_code));
+  const final=state.data as unknown as {csv_imported_at:string|null;active_source:string|null;live_finalised_at:string|null}|null;
+  if(final?.csv_imported_at || final?.active_source==="csv" || saved.some(r=>r.score_source!=="live") ||
+     scores.data.some(r=>r.score_source!=="live_fallback"))
+    return {count:0,reason:"Protected round or match. No correction applied."};
+  const count=compareSnapshot(saved,rows);
+  if(!count) return {count,reason:"Final statistics rechecked. No changes."};
+  if(Boolean(scores.data.length)!==Boolean(final?.live_finalised_at))
+    throw Error("Finalisation is incomplete. Retry correction.");
+  if(scores.data.length && final?.active_source!=="live_fallback") throw Error("Check active score source before correcting.");
+  const results=scores.data.length ? await calculateRoundResults({
+    supabase:db,environment:match.environment,seasonYear:2027,aflRound:match.afl_round,finalisedAt:at,
+    stats:old.map(r=>rows.find(f=>identity(f)===identity(r))??r)
+  }):[];
+  const {data,error}=await db.rpc("correct_final_afl_match",{
+    p_env:match.environment,p_round:match.afl_round,p_match:match.afl_match_id,
+    p_final:match.final_imported_at,p_checked:at,p_players:rows,p_results:results,
+    p_previous:old.map(({id,updated_at})=>({id,updated_at}))
+  });
+  if(error) throw Error("Correction rolled back. "+error.message);
+  if(data===-1 || data===0) return {count:0,reason:"Protected or already checked."};
+  if(data!==rows.length) throw Error("Unexpected correction response.");
+  return {count,reason:count+" corrected players. "+results.length+" Super 8 games recalculated."};
+}
+
 async function importMatch(params: {
   supabase: AdminSupabaseClient;
   match: CronMatchRow;
@@ -276,7 +314,8 @@ async function importMatch(params: {
   const label = `${match.home_team_name} v ${match.away_team_name}`;
 
   try {
-    if (match.final_imported_at) {
+    const correction=!!match.final_imported_at && match.season_year===2027;
+    if (match.final_imported_at && !correction) {
       return {
         afl_match_id: match.afl_match_id,
         label,
@@ -367,6 +406,17 @@ async function importMatch(params: {
           teamRowCounts,
         };
       }
+    }
+
+    if(correction){
+      const required=["kicks","handballs","disposals","marks","goals","behinds","tackles","hitouts","freesFor","freesAgainst","dreamTeamPoints"];
+      if(!isFinal || matchTeamCodes.length!==2 || allStats.length!==mappedRows.length ||
+         allStats.some(p=>required.some(key=>!Number.isFinite(p.playerStats?.stats?.[key]))) ||
+         matchTeamCodes.some(code=>!upsertRows.some(r=>r.afl_team_code===code && r.d>0)))
+        throw Error("Correction skipped. Final AFL data is incomplete.");
+      const {count,reason}=await correctMatch(supabase,match,importedAt,upsertRows,matchTeamCodes);
+      return {afl_match_id:match.afl_match_id,label,status:match.status??null,
+        action:count?"imported":"skipped",reason,mappedRows:mappedRows.length,wroteRows:count?upsertRows.length:0,teamRowCounts};
     }
 
     const { data: protectedWriteData, error: upsertError } = await supabase.rpc(
@@ -527,13 +577,13 @@ export async function GET(request: NextRequest) {
     let query = supabase
       .from("afl_matches")
       .select(
-        "id, environment, season_year, afl_round, afl_match_id, afl_match_provider_id, home_team_provider_id, away_team_provider_id, home_team_code, away_team_code, home_app_team_code, away_app_team_code, home_team_name, away_team_name, status, utc_start_time, final_imported_at"
+        "id, environment, season_year, afl_round, afl_match_id, afl_match_provider_id, home_team_provider_id, away_team_provider_id, home_team_code, away_team_code, home_app_team_code, away_app_team_code, home_team_name, away_team_name, status, utc_start_time, final_imported_at, last_polled_at"
       )
       .eq("environment", environment)
       .eq("season_year", seasonYear)
       .order("utc_start_time", { ascending: true });
 
-    if (targetRound) {
+    if (targetRound && (seasonYear!==2027 || roundParam)) {
       query = query.eq("afl_round", targetRound);
     }
 
@@ -543,9 +593,13 @@ export async function GET(request: NextRequest) {
       throw new Error(`Match load failed: ${error.message}`);
     }
 
-    const matches = ((data ?? []) as CronMatchRow[]).filter((match) => isInPollingWindow(match, nowMs));
+    const all=(data??[]) as CronMatchRow[];
+    const current=all.filter(m=>!targetRound || m.afl_round===targetRound);
+    const corrections=seasonYear===2027 && seasonStatus==="active" ? dueCorrections(all,nowMs):[];
+    const matches=current.filter(m=>isInPollingWindow(m,nowMs) && (seasonYear!==2027 || !m.final_imported_at));
+    matches.push(...corrections);
 
-    await telemetry.update({ checked_matches: data?.length ?? 0, candidate_matches: matches.length, error: statusRefresh.error ?? null });
+    await telemetry.update({ checked_matches: current.length, candidate_matches: matches.length, error: statusRefresh.error ?? null });
 
     if (matches.length === 0) {
       const finalisation = targetRound
@@ -567,7 +621,7 @@ export async function GET(request: NextRequest) {
         targetRound,
         statusRefresh,
         finalisation,
-        checkedMatches: data?.length ?? 0,
+        checkedMatches: current.length,
         candidateMatches: 0,
         results: [],
       });
@@ -578,15 +632,20 @@ export async function GET(request: NextRequest) {
     const results: MatchImportResult[] = [];
 
     for (const match of matches) {
-      results.push(
-        await importMatch({
+      const result=await importMatch({
           supabase,
           match,
           token,
           nameAliases,
           importedAt,
-        })
-      );
+        });
+      if(match.final_imported_at && seasonYear===2027 && result.action==="skipped"){
+        const marker=await supabase.from("afl_matches").update({last_polled_at:importedAt})
+          .eq("id",match.id).eq("environment",environment).eq("season_year",seasonYear)
+          .eq("final_imported_at",match.final_imported_at).or("last_polled_at.is.null,last_polled_at.lt."+importedAt);
+        if(marker.error) throw Error("Unable to record correction check.");
+      }
+      results.push(result);
       await telemetry.update({ results });
     }
 
@@ -612,7 +671,7 @@ export async function GET(request: NextRequest) {
       targetRound,
       statusRefresh,
       finalisation,
-      checkedMatches: data?.length ?? 0,
+      checkedMatches: current.length,
       candidateMatches: matches.length,
       aliasesLoaded: nameAliases.size,
       results,

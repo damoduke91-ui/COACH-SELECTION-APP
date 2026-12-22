@@ -476,106 +476,11 @@ export async function finaliseSuper8RoundFromLiveStats(params: {
       };
     }
 
-    const { data: fixtureData, error: fixtureError } = await supabase
-      .from("season_fixture")
-      .select(
-        "competition_round, afl_round, matchup_index, coach_id, coach_name, opponent_coach_id, opponent_coach_name"
-      )
-      .eq("environment", environment)
-      .eq("season_year", seasonYear)
-      .eq("afl_round", aflRound);
-
-    if (fixtureError) throw new Error(`Super 8 fixture load failed: ${fixtureError.message}`);
-
-    const pools = await loadDraftPools(supabase, environment, seasonYear);
-    const fixtureMatches = buildFixtureMatches((fixtureData ?? []) as FixtureRow[]);
-
-    if (fixtureMatches.length === 0) {
-      throw new Error(`No Super 8 fixture matches were found for AFL Round ${aflRound}.`);
+    if (seasonYear===2027 && aflRound===1) {
+      return {...baseResult,action:"skipped",reason:"Observation week has no Super 8 results."};
     }
 
-    const super8Rounds = Array.from(new Set(fixtureMatches.map((match) => match.roundNumber)));
-    const { data: submissionData, error: submissionError } = await supabase
-      .from("round_submissions")
-      .select("coach_id, round_number, team_data, submitted_at")
-      .eq("environment", environment)
-      .eq("season_year", seasonYear)
-      .eq("is_submitted", true)
-      .in("round_number", super8Rounds)
-      .order("submitted_at", { ascending: false });
-
-    if (submissionError) throw new Error(`Submitted team load failed: ${submissionError.message}`);
-
-    const submissions = (submissionData ?? []) as RoundSubmissionRow[];
-    const submissionMap = new Map<string, RoundSubmissionRow>();
-
-    for (const submission of submissions) {
-      const roundNumber = toPositiveInteger(submission.round_number);
-      const coachId = toPositiveInteger(submission.coach_id);
-      if (!roundNumber || !coachId) continue;
-
-      const key = `${roundNumber}:${coachId}`;
-      if (!submissionMap.has(key)) submissionMap.set(key, submission);
-    }
-
-    const statsMap = new Map<string, PlayerStatRow>();
-    for (const stat of stats) {
-      const playerName = stat.player_name?.trim() ?? "";
-      if (playerName) statsMap.set(normalisePlayerName(playerName), stat);
-    }
-
-    const resultRows: Record<string, unknown>[] = [];
-
-    for (const match of fixtureMatches) {
-      const coach1Submission = submissionMap.get(`${match.roundNumber}:${match.coach1Id}`);
-      const coach2Submission = submissionMap.get(`${match.roundNumber}:${match.coach2Id}`);
-
-      if (!coach1Submission || !coach2Submission) {
-        throw new Error(
-          `Submitted teams are missing for Super 8 Round ${match.roundNumber}, Match ${match.matchupIndex}.`
-        );
-      }
-
-      const coach1Rows = buildCoachBreakdownRows({
-        teamData: parseTeamData(coach1Submission.team_data),
-        statsMap,
-        importedClubCodes,
-        playerLookup: buildPlayerClubLookup({ pools, coachId: match.coach1Id, coachName: match.coach1Name }),
-      });
-      const coach2Rows = buildCoachBreakdownRows({
-        teamData: parseTeamData(coach2Submission.team_data),
-        statsMap,
-        importedClubCodes,
-        playerLookup: buildPlayerClubLookup({ pools, coachId: match.coach2Id, coachName: match.coach2Name }),
-      });
-      const pendingSelectedPlayers = [...coach1Rows, ...coach2Rows].filter(
-        (row) => row.selectedType === "X" && !row.played && !row.clubImported
-      ).length;
-
-      if (pendingSelectedPlayers > 0) {
-        throw new Error(
-          `Player club mapping is incomplete for Super 8 Round ${match.roundNumber}, Match ${match.matchupIndex}.`
-        );
-      }
-
-      resultRows.push({
-        environment,
-        season_year: seasonYear,
-        round_number: match.roundNumber,
-        afl_round: match.aflRound,
-        matchup_index: match.matchupIndex,
-        coach_1_id: match.coach1Id,
-        coach_1_name: match.coach1Name,
-        coach_1_score: calculateTeamTotal(coach1Rows),
-        coach_2_id: match.coach2Id,
-        coach_2_name: match.coach2Name,
-        coach_2_score: calculateTeamTotal(coach2Rows),
-        imported_at: finalisedAt,
-        score_source: "live_fallback",
-        source_updated_at: finalisedAt,
-      });
-    }
-
+    const resultRows = await calculateRoundResults({supabase,environment,seasonYear,aflRound,finalisedAt,stats});
     const { error: resultError } = await supabase.from("super8_match_results").upsert(resultRows, {
       onConflict: "environment,season_year,round_number,matchup_index",
     });
@@ -614,4 +519,112 @@ export async function finaliseSuper8RoundFromLiveStats(params: {
       clubCount: 0,
     };
   }
+}
+
+export async function calculateRoundResults(params:{
+  supabase: AdminSupabaseClient; environment:string; seasonYear:number; aflRound:number; finalisedAt:string; stats:PlayerStatRow[];
+}) {
+  const {supabase,environment,seasonYear,aflRound,finalisedAt,stats}=params;
+  const importedClubCodes=new Set(stats.map(row=>normaliseClubCode(row.afl_team_code)).filter(Boolean));
+  const { data: fixtureData, error: fixtureError } = await supabase
+    .from("season_fixture")
+    .select(
+      "competition_round, afl_round, matchup_index, coach_id, coach_name, opponent_coach_id, opponent_coach_name"
+    )
+    .eq("environment", environment)
+    .eq("season_year", seasonYear)
+    .eq("afl_round", aflRound);
+
+  if (fixtureError) throw new Error(`Super 8 fixture load failed: ${fixtureError.message}`);
+
+  const pools = await loadDraftPools(supabase, environment, seasonYear);
+  const fixtureMatches = buildFixtureMatches((fixtureData ?? []) as FixtureRow[]);
+
+  if (fixtureMatches.length === 0) {
+    throw new Error(`No Super 8 fixture matches were found for AFL Round ${aflRound}.`);
+  }
+
+  const super8Rounds = Array.from(new Set(fixtureMatches.map((match) => match.roundNumber)));
+  const { data: submissionData, error: submissionError } = await supabase
+    .from("round_submissions")
+    .select("coach_id, round_number, team_data, submitted_at")
+    .eq("environment", environment)
+    .eq("season_year", seasonYear)
+    .eq("is_submitted", true)
+    .in("round_number", super8Rounds)
+    .order("submitted_at", { ascending: false });
+
+  if (submissionError) throw new Error(`Submitted team load failed: ${submissionError.message}`);
+
+  const submissions = (submissionData ?? []) as RoundSubmissionRow[];
+  const submissionMap = new Map<string, RoundSubmissionRow>();
+
+  for (const submission of submissions) {
+    const roundNumber = toPositiveInteger(submission.round_number);
+    const coachId = toPositiveInteger(submission.coach_id);
+    if (!roundNumber || !coachId) continue;
+
+    const key = `${roundNumber}:${coachId}`;
+    if (!submissionMap.has(key)) submissionMap.set(key, submission);
+  }
+
+  const statsMap = new Map<string, PlayerStatRow>();
+  for (const stat of stats) {
+    const playerName = stat.player_name?.trim() ?? "";
+    if (playerName) statsMap.set(normalisePlayerName(playerName), stat);
+  }
+
+  const resultRows: Record<string, unknown>[] = [];
+
+  for (const match of fixtureMatches) {
+    const coach1Submission = submissionMap.get(`${match.roundNumber}:${match.coach1Id}`);
+    const coach2Submission = submissionMap.get(`${match.roundNumber}:${match.coach2Id}`);
+
+    if (!coach1Submission || !coach2Submission) {
+      throw new Error(
+        `Submitted teams are missing for Super 8 Round ${match.roundNumber}, Match ${match.matchupIndex}.`
+      );
+    }
+
+    const coach1Rows = buildCoachBreakdownRows({
+      teamData: parseTeamData(coach1Submission.team_data),
+      statsMap,
+      importedClubCodes,
+      playerLookup: buildPlayerClubLookup({ pools, coachId: match.coach1Id, coachName: match.coach1Name }),
+    });
+    const coach2Rows = buildCoachBreakdownRows({
+      teamData: parseTeamData(coach2Submission.team_data),
+      statsMap,
+      importedClubCodes,
+      playerLookup: buildPlayerClubLookup({ pools, coachId: match.coach2Id, coachName: match.coach2Name }),
+    });
+    const pendingSelectedPlayers = [...coach1Rows, ...coach2Rows].filter(
+      (row) => row.selectedType === "X" && !row.played && !row.clubImported
+    ).length;
+
+    if (pendingSelectedPlayers > 0) {
+      throw new Error(
+        `Player club mapping is incomplete for Super 8 Round ${match.roundNumber}, Match ${match.matchupIndex}.`
+      );
+    }
+
+    resultRows.push({
+      environment,
+      season_year: seasonYear,
+      round_number: match.roundNumber,
+      afl_round: match.aflRound,
+      matchup_index: match.matchupIndex,
+      coach_1_id: match.coach1Id,
+      coach_1_name: match.coach1Name,
+      coach_1_score: calculateTeamTotal(coach1Rows),
+      coach_2_id: match.coach2Id,
+      coach_2_name: match.coach2Name,
+      coach_2_score: calculateTeamTotal(coach2Rows),
+      imported_at: finalisedAt,
+      score_source: "live_fallback",
+      source_updated_at: finalisedAt,
+    });
+  }
+
+  return resultRows;
 }

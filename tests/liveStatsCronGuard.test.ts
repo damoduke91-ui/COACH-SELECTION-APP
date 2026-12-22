@@ -1,3 +1,4 @@
+import * as corrections from "../lib/statCorrections.ts";
 import * as schedule from "../lib/aflScheduleRefresh.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -52,6 +53,7 @@ function harness(configured?: string, upcoming = false) {
     require(name: string) {
       if (name === "next/server") return { NextResponse: { json: (body: unknown, init?: ResponseInit) => new Response(JSON.stringify(body), init) } };
       if (name === "@supabase/supabase-js") return { createClient: () => ({ from: query }) };
+      if (name.endsWith("/statCorrections")) return corrections;
       if (name.endsWith("/aflScheduleRefresh")) return schedule;
       if (name.endsWith("/liveStatsGuards")) return guards;
       if (name.endsWith("/season")) return { requireSeasonYear };
@@ -107,4 +109,38 @@ test("hourly cron updates a future fixture without importing future live matches
     status:"SCHEDULED",venue:"MCG",utc_start_time:"2027-07-02T09:30:00.000Z",
     updated_at:"2027-04-01T04:00:02.000Z",
   }}]);
+});
+
+test("a corrected final score uses the existing scorer and submits one atomic change",async()=>{
+  const player={id:1,updated_at:"2027-03-25",score_source:"live",afl_team_code:"CAR",player_name:"A",g:2};
+  const tables:Record<string,unknown>={
+    afl_player_round_stats:[player],
+    super8_match_results:[{score_source:"live_fallback"}],
+    afl_round_finalisation:{active_source:"live_fallback",live_finalised_at:"2027-03-25"}
+  };
+  const calls:unknown[]=[];
+  const db={
+    from:(table:string)=>{
+      const q={select:()=>q,eq:()=>q,maybeSingle:()=>q,data:tables[table]};
+      return q;
+    },
+    rpc:(name:string,args:{p_results:{points:number}[];p_round:number})=>{
+      assert.equal(name,"correct_final_afl_match");
+      assert.equal(args.p_results[0].points,18);
+      assert.equal(args.p_round,2);
+      calls.push(args);
+      return {data:1};
+    }
+  };
+  const fn=runInNewContext(compiled+"\ncorrectMatch",{
+    exports:{},require:(name:string)=>name.endsWith("/statCorrections")?corrections:
+      name.endsWith("/super8LiveFinalisation")?{calculateRoundResults:({stats}:{stats:typeof player[]})=>[{points:stats[0].g*6}]}:{}
+  });
+  const game={environment:"preview",afl_round:2,afl_match_id:1};
+  const check=(g:number)=>fn(db,game,"2027-03-26",[{...player,g}],["CAR","COL"]);
+  assert.equal((await check(2)).count,0);
+  assert.equal((await check(3)).count,1);
+  tables.super8_match_results=[{score_source:"csv"}];
+  assert.equal((await check(4)).count,0);
+  assert.equal(calls.length,1);
 });
